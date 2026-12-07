@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+# Model downloads and embedding caches
+.cache/
+*.npy
+# Recordings from voice-bench
+recordings/

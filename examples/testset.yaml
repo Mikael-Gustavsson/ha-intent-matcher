@@ -1,0 +1,33 @@
+# Synthetic test set for examples/sentences/sv. intent: null = outside the catalog.
+# The misheard forms are of the kinds seen from Whisper on CPU (wrong vowel, split or merged words, dropped ending).
+- {text: "Hur mycket strand drar huset nu?", intent: ElNu}
+- {text: "Hur mycket ström drar huset med?", intent: ElNu}
+- {text: "drar vi mycket el nu", intent: ElNu}
+- {text: "hur stor är elanvändningen", intent: ElNu}
+- {text: "säljer vi något till nätet", intent: ElNu}
+- {text: "vilken fas drar mest", intent: Faser}
+- {text: "vilken fas är högs", intent: Faser}
+- {text: "hur mycket el drar de olika faserna på huset", intent: Faser}
+- {text: "vad kostar en kilowattimme nu", intent: ElprisNu}
+- {text: "vad kostar ellen just nu", intent: ElprisNu}
+- {text: "när är strömmen billigas i natt", intent: ElprisExtrem, slots: {extrem: min, dag: inatt}}
+- {text: "vilken timme är billigast imorgon", intent: ElprisExtrem, slots: {extrem: min, dag: imorgon}}
+- {text: "när är elen dyrast i dag", intent: ElprisExtrem, slots: {extrem: max, dag: idag}}
+- {text: "laddar bilen just, no", intent: Laddning}
+- {text: "laddar bil en", intent: Laddning}
+- {text: "är bilen inkopplad", intent: Laddning}
+- {text: "hur mycket producerar sol cellerna", intent: Sol}
+- {text: "har vi någon solel", intent: Sol}
+- {text: "hur fullt är batteriet", intent: Batteri}
+- {text: "vad den ladd statusen på batteriet", intent: Batteri}
+- {text: "är värmen på i kontoret", intent: Element, slots: {rum: kontor}}
+- {text: "går elementet i gäst rummet", intent: Element, slots: {rum: gastrum}}
+- {text: "är radiatorerna på", intent: ElementAlla}
+- {text: "hur mycket är vi förbrukat idag", intent: EnergiIdag}
+- {text: "hur mycket el har vi köpt i dag", intent: EnergiIdag}
+- {text: "hur är läget", intent: Lage}
+- {text: "sammanfatta läget i huset", intent: Lage}
+- {text: "vad blir det för väder i morgon", intent: null}
+- {text: "sätt en timer på tio minuter", intent: null}
+- {text: "berätta ett skämt", intent: null}
+- {text: "vem vann matchen i går", intent: null}

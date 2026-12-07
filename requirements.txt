@@ -1,0 +1,8 @@
+# Runtime. Install torch first from the CPU index to avoid the CUDA build:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+sentence-transformers>=6.3
+hassil>=3.13
+rapidfuzz>=3.14
+aiohttp>=3.11
+pyyaml>=6
+numpy>=2

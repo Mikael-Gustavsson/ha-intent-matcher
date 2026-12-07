@@ -1,0 +1,97 @@
+# Example: Swedish custom sentences for a house with a grid meter, an EV charger, solar, a battery and two
+# electric radiators. Copy to /config/custom_sentences/sv/ in Home Assistant and give each intent a response,
+# for example with intent_script (see examples/intent_script.yaml). The matcher reads the same file.
+language: sv
+intents:
+  ElNu:
+    data:
+      - sentences:
+          - "hur mycket (el|ström|effekt) (drar|använder|förbrukar|tar) (huset|vi) [<nu>]"
+          - "vad (drar|förbrukar) huset [<nu>]"
+          - "(vad är|hur stor är|hur hög är) (elförbrukningen|förbrukningen|effekten) [<nu>]"
+          - "hur mycket (el|ström) (köper vi|tar vi från nätet) [<nu>]"
+          - "(köper|säljer) vi (el|ström) [<nu>]"
+  Faser:
+    data:
+      - sentences:
+          - "hur [(mycket|hårt)] belastade är (faserna|säkringarna) [<nu>]"
+          - "(vilken|vad är) [den] högsta fasen [<nu>]"
+          - "vilken fas är högst [<nu>]"
+          - "hur mycket (el|ström) drar [de olika] faserna [<nu>]"
+  ElprisNu:
+    data:
+      - sentences:
+          - "vad (kostar|är priset på) (elen|strömmen) [<nu>]"
+          - "(vad är|hur högt är) elpriset [<nu>]"
+          - "är (elen|strömmen) dyr [<nu>]"
+  ElprisExtrem:
+    data:
+      - sentences:
+          - "när är (elen|strömmen|elpriset) {extrem} [{dag}]"
+          - "när (kostar|är) (elen|strömmen) {extrem} [{dag}]"
+          - "vilken tid är (elen|strömmen) {extrem} [{dag}]"
+  Laddning:
+    data:
+      - sentences:
+          - "(laddar|laddas) bilen [<nu>]"
+          - "hur går laddningen [av bilen]"
+          - "hur mycket har bilen laddat [(den här gången|i dag)]"
+          - "(är|har) laddningen (pausad|stoppad|avstängd|på)"
+          - "vad gör laddboxen [<nu>]"
+  Sol:
+    data:
+      - sentences:
+          - "hur mycket (producerar|ger|levererar) (solcellerna|solpanelerna|solen) [<nu>]"
+          - "(producerar|ger) solcellerna (något|någon el) [<nu>]"
+  Batteri:
+    data:
+      - sentences:
+          - "hur mycket (är det|finns det) [kvar] i batteriet"
+          - "(vad är|hur hög är) batteriets laddnivå"
+          - "(laddar|laddas|laddar ur) batteriet [<nu>]"
+  Element:
+    data:
+      - sentences:
+          - "(är|går) elementet (i|på) {rum} [(på|påslaget|igång)] [<nu>]"
+          - "hur mycket drar elementet (i|på) {rum} [<nu>]"
+  ElementAlla:
+    data:
+      - sentences:
+          - "(är|går) elementen [på] [<nu>]"
+          - "hur mycket drar elementen [<nu>]"
+  EnergiIdag:
+    data:
+      - sentences:
+          - "hur mycket (el|ström|energi) har (vi|huset) (förbrukat|använt) i dag"
+          - "hur mycket (el|ström) har vi (köpt|sålt) i dag"
+          - "vad är dagens (förbrukning|elförbrukning)"
+  Lage:
+    data:
+      - sentences:
+          - "(hur ser det ut|hur är läget) [med elen] [<nu>]"
+          - "ge mig en (lägesrapport|sammanfattning)"
+
+lists:
+  extrem:
+    values:
+      - in: "(billigast|billigt|lägst)"
+        out: "min"
+      - in: "(dyrast|dyr|högst)"
+        out: "max"
+  dag:
+    values:
+      - in: "(i dag|idag)"
+        out: "idag"
+      - in: "(i morgon|imorgon)"
+        out: "imorgon"
+      - in: "i natt"
+        out: "inatt"
+  rum:
+    values:
+      - in: "(kontoret|kontorets)"
+        out: "kontor"
+      - in: "(gästrummet|gästrummets)"
+        out: "gastrum"
+
+expansion_rules:
+  nu: "(just nu|nu|för tillfället|i nuläget)"

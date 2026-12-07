@@ -1,0 +1,89 @@
+# Architecture
+
+```text
+ custom_sentences/<lang>/*.yaml  ──(same files as Home Assistant)──┐
+                                                                   ▼
+ catalog.py   merge files → hassil.sample → every sentence → hassil.recognize → (text, intent, slots)
+              slot surface forms per value; required slots per intent (present in all its sentences)
+                                                                   │
+ matcher.py   encoder.encode(catalog) once → cache <model>-<catalog sha>.npy
+              per request: encode(question) · catalog → best sentence per intent → score, margin
+              slot check on the raw text (rapidfuzz) → canonical sentence → decision
+                                                                   │
+ server.py    POST /v1/match · GET /v1/health · GET /v1/openapi.json  (aiohttp, loopback by default)
+```
+
+## Catalog
+
+Home Assistant merges every file under `custom_sentences/<language>/`; the catalog does the same (intent data
+lists are concatenated; lists and expansion rules are merged). `hassil.sample.sample_intents` expands each
+template into all its sentences, and `hassil.recognize` labels each sentence with intent and slot values.
+Because the labels come from hassil itself, every catalog sentence is one Home Assistant recognises, which is
+what makes the canonical sentence safe to send.
+
+Size grows with alternatives and optional words; 15 intents with lists and an optional "just now" rule gave
+about 2 000 sentences, embedded in a few seconds on a CPU and cached by a hash of the files.
+
+## Matching
+
+The question and the catalog are normalised (lower case, punctuation removed) and embedded with a bi-encoder.
+`multilingual-e5-small` needs the prefix `query: ` on both sides for symmetric similarity. A bi-encoder suits
+this better than a cross-encoder: the catalog is embedded once, so a question costs one forward pass of a short
+sentence plus a 2 000 × 384 dot product.
+
+* `score`: cosine similarity of the best catalog sentence.
+* `margin`: `score` minus the best sentence of any **other** intent. Near-identical phrasings within one intent
+  do not reduce the margin.
+
+## Slot values
+
+Embeddings place "är elementet i kontoret på" and "är elementet i gästrummet på" almost on top of each other,
+and "i dag" close to "i morgon". So the nearest neighbour decides the intent, and slot values are read from the
+raw text:
+
+* For each slot of the chosen intent, each value gets the best `rapidfuzz.partial_ratio` of its surface forms
+  (from the catalog) against the text.
+* **Clear hit**: ≥ 85. Used, and counts as clear.
+* **Required slots** (in every sentence of the intent, e.g. a room or "cheapest/most expensive"): a weaker hit
+  (≥ 55) that leads the runner-up value by ≥ 12 is used, but does not count as clear.
+* **Optional slots** (e.g. a day) need a clear hit, so they are not added by chance.
+* If a required slot is not clear, `slot_unsure` is true and the decision is at most `unsure`. A wrong name is
+  worse than asking again; misheard names ("turnas" for a name ending in -vas) cannot be recovered from spelling.
+
+The canonical sentence is the best-scoring catalog sentence with the chosen intent **and** exactly these slots,
+so Home Assistant receives a sentence whose slot values match what was said.
+
+## Decision
+
+| Decision | Condition | Meaning |
+|---|---|---|
+| `sure` | `score ≥ sure` and `margin ≥ margin`, and no guessed required slot | send the canonical sentence |
+| `unsure` | `score ≥ unsure` | plausible, but not safe to act on blindly |
+| `none` | below | nothing in the catalog is close |
+
+Thresholds are per model (presets in `matcher.py`) and calibrated with `python -m ha_intent_matcher.eval`, which
+prints the outcome counts and the thresholds with the fewest wrong `sure` answers. With e5-small the margin
+turned out not to add safety on top of the score (see [evaluation](evaluation.md)), so it is 0 by default.
+
+## Client policy
+
+The matcher only classifies; what a client does with `unsure` is a product decision. The policy in
+`tools/voice-bench` came from testing with a household:
+
+1. `sure` → send `canonical` to `/api/conversation/process`.
+2. Otherwise send the **raw text** first, so Home Assistant's built-in sentences (time, timers) still work.
+3. If Home Assistant does not understand it:
+   * `unsure` with `slot_unsure` → ask the user to say it again.
+   * `unsure` → answer the canonical sentence, prefixed with what was understood ("I understood that as: …").
+   * `none` → ask the user to rephrase.
+
+**No follow-up questions** such as "Did you mean …?". A question invites "yes" or "no", which a single-turn
+pipeline cannot handle. Stating the interpretation lets the listener notice a wrong guess without inviting a
+reply. Rule 3 is only for questions; anything that changes state should require `sure`.
+
+## Security and privacy
+
+* Binds `127.0.0.1` by default; there is no authentication. With container networking, publish the port only
+  to the client that needs it.
+* Reads only the sentence files. Stores the embedding cache and the model download, never request text.
+* No cloud service at run time; the model is downloaded once from Hugging Face.

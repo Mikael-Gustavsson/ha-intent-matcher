@@ -1,0 +1,68 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ha-intent-matcher",
+    "version": "0.1.0",
+    "description": "Matches a free, possibly misheard, question against Home Assistant custom sentences and returns a canonical sentence that Home Assistant's own templates recognise exactly."
+  },
+  "paths": {
+    "/v1/match": {
+      "post": {
+        "summary": "Match a question",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {
+            "type": "object", "required": ["text"],
+            "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 1000}}
+          }}}
+        },
+        "responses": {
+          "200": {"description": "Best match", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Match"}}}},
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "summary": "Model, thresholds and catalog",
+        "responses": {"200": {"description": "Service state", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}}}
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {"summary": "This contract", "responses": {"200": {"description": "OpenAPI document"}}}
+    }
+  },
+  "components": {
+    "schemas": {
+      "Match": {
+        "type": "object",
+        "required": ["intent", "slots", "canonical", "score", "margin", "decision", "slot_unsure", "alternatives", "ms"],
+        "properties": {
+          "intent": {"type": "string", "description": "Best intent."},
+          "slots": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Slot values (list output values)."},
+          "canonical": {"type": "string", "description": "A catalog sentence with this intent and these slots: send it to Home Assistant's conversation API."},
+          "score": {"type": "number", "description": "Cosine similarity of the best sentence."},
+          "margin": {"type": "number", "description": "Score minus the best score of another intent."},
+          "decision": {"enum": ["sure", "unsure", "none"]},
+          "slot_unsure": {"type": "boolean", "description": "A required slot value was not clearly in the text (guessed). Never combined with 'sure'."},
+          "alternatives": {"type": "array", "items": {"type": "object", "properties": {
+            "intent": {"type": "string"}, "score": {"type": "number"}, "text": {"type": "string"}}}},
+          "ms": {"type": "number", "description": "Matching time in milliseconds."}
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status", "model", "thresholds", "catalog"],
+        "properties": {
+          "status": {"const": "ok"},
+          "model": {"type": "string"},
+          "thresholds": {"type": "object", "properties": {"sure": {"type": "number"}, "margin": {"type": "number"}, "unsure": {"type": "number"}}},
+          "catalog": {"type": "object", "properties": {
+            "sha": {"type": "string"}, "language": {"type": ["string", "null"]}, "files": {"type": "array", "items": {"type": "string"}},
+            "sentences": {"type": "integer"}, "intents": {"type": "array", "items": {"type": "string"}}}}
+        }
+      },
+      "Error": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}}
+    }
+  }
+}

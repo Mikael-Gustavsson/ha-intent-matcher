@@ -1,0 +1,16 @@
+# Example: Home Assistant answers for two of the intents in examples/sentences/sv/energi.yaml.
+# Put under intent_script: in configuration.yaml or a package. The matcher never answers by itself; it only
+# turns a free question into a sentence these templates recognise. Entity ids are examples.
+intent_script:
+  ElNu:
+    speech:
+      text: >
+        {% set kw = states('sensor.grid_power_import') | float(0) %}
+        Vi köper {{ ('%.1f' % kw) | replace('.', ',') }} kilowatt från nätet.
+  Element:
+    speech:
+      text: >
+        {% set w = states('sensor.radiator_' ~ rum ~ '_power') | float(0) %}
+        {% if is_state('switch.radiator_' ~ rum, 'off') %}Elementet är avstängt.
+        {% elif w >= 20 %}Elementet är på och drar {{ w | round(-1) | int }} watt.
+        {% else %}Elementet är på men värmer inte just nu.{% endif %}
