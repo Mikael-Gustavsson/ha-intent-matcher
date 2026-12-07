@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-labelledby="t d">
+<title id="t">ha-intent-matcher signal flow</title>
+<desc id="d">A satellite sends audio to the Home Assistant Assist pipeline. Speech-to-text gives text. Home Assistant first tries its own sentences; what it does not understand goes to ha-intent-matcher over Wyoming, which returns one intent, a guess intent plus an intent, or not-recognized. Home Assistant runs the intents with intent_script and speaks the reply with text-to-speech.</desc>
+<style>
+  .bg { fill: #ffffff; }
+  .step { fill: #f6f8fa; stroke: #8c959f; }
+  .ha { fill: #ddf4ff; stroke: #0969da; }
+  .him { fill: #dafbe1; stroke: #1a7f37; }
+  .sat { fill: #fff8c5; stroke: #9a6700; }
+  text { fill: #1f2328; font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .h { font-weight: 600; font-size: 14px; }
+  .title { font-weight: 700; font-size: 15px; }
+  .m { fill: #57606a; font-size: 12px; }
+  .code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .ok { fill: #1a7f37; } .warn { fill: #9a6700; } .no { fill: #cf222e; }
+  .a { stroke: #57606a; stroke-width: 1.6; fill: none; }
+  .dash { stroke: #57606a; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+  .tip { fill: #57606a; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .step { fill: #161b22; stroke: #6e7681; }
+    .ha { fill: #0c2d6b; stroke: #4493f8; }
+    .him { fill: #0f3a1d; stroke: #3fb950; }
+    .sat { fill: #3b2e00; stroke: #d29922; }
+    text { fill: #e6edf3; }
+    .m { fill: #9198a1; }
+    .ok { fill: #3fb950; } .warn { fill: #d29922; } .no { fill: #f85149; }
+    .a, .dash { stroke: #9198a1; }
+    .tip { fill: #9198a1; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path class="tip" d="M0,0 L10,5 L0,10 z"/>
+  </marker>
+</defs>
+<rect class="bg" width="1000" height="600"/>
+
+<!-- Satellite -->
+<rect class="sat" x="15" y="80" width="150" height="120" rx="8"/>
+<text class="h" x="30" y="108">Satellite or phone</text>
+<text class="m" x="30" y="130">microphone, speaker</text>
+<text class="m" x="30" y="148">wake word or a button</text>
+<text class="m" x="30" y="166">(Voice PE, ESPHome,</text>
+<text class="m" x="30" y="182">Assist in the app)</text>
+
+<!-- Home Assistant -->
+<rect class="ha" x="190" y="30" width="450" height="500" rx="10"/>
+<text class="title" x="210" y="56">Home Assistant · Assist pipeline</text>
+
+<rect class="step" x="225" y="75" width="390" height="60" rx="6"/>
+<text class="h" x="240" y="99">1  Speech-to-text</text>
+<text class="m" x="240" y="120">Wyoming → Whisper on the CPU</text>
+
+<rect class="step" x="225" y="160" width="390" height="72" rx="6"/>
+<text class="h" x="240" y="184">2  Its own sentences first (exact match)</text>
+<text class="m" x="240" y="204">built-in sentences and <tspan class="code">custom_sentences/*.yaml</tspan></text>
+<text class="m" x="240" y="222">pipeline option "Prefer handling commands locally"</text>
+
+<rect class="step" x="225" y="260" width="390" height="56" rx="6"/>
+<text class="h" x="240" y="284">3  Not understood → conversation agent</text>
+<text class="m" x="240" y="304">Wyoming <tspan class="code">transcript</tspan> to ha-intent-matcher</text>
+
+<rect class="step" x="225" y="340" width="390" height="76" rx="6"/>
+<text class="h" x="240" y="364">4  Run the intent(s)</text>
+<text class="m" x="240" y="384">your <tspan class="code">intent_script</tspan> writes the reply</text>
+<text class="m" x="240" y="404">unsure: the guess intent first, "I understood that as …"</text>
+
+<rect class="step" x="225" y="450" width="390" height="60" rx="6"/>
+<text class="h" x="240" y="474">5  Text-to-speech</text>
+<text class="m" x="240" y="495">Wyoming → Piper</text>
+
+<!-- ha-intent-matcher -->
+<rect class="him" x="680" y="30" width="305" height="500" rx="10"/>
+<text class="title" x="700" y="56">ha-intent-matcher</text>
+<text class="m" x="700" y="76">no token, never calls Home Assistant</text>
+
+<rect class="step" x="700" y="150" width="265" height="84" rx="6"/>
+<text class="h" x="714" y="173">Catalog (at start)</text>
+<text class="m" x="714" y="192">the same sentence files, expanded</text>
+<text class="m" x="714" y="209">by hassil (≈ 2 000 sentences)</text>
+<text class="m" x="714" y="226">embedded once, cached on disk</text>
+
+<rect class="step" x="700" y="255" width="265" height="66" rx="6"/>
+<text class="h" x="714" y="277">Match (≈ 30 ms on a CPU)</text>
+<text class="m" x="714" y="295">nearest sentence by meaning (e5-small)</text>
+<text class="m" x="714" y="312">slot values read from the raw text</text>
+
+<rect class="step" x="700" y="340" width="265" height="114" rx="6"/>
+<text class="h" x="714" y="362">Decide and answer</text>
+<text class="m" x="714" y="382"><tspan class="ok">sure</tspan> → intent + slots</text>
+<text class="m" x="714" y="400"><tspan class="warn">unsure</tspan> → guess intent, then intent</text>
+<text class="m" x="714" y="418"><tspan class="warn">name guessed</tspan> → "say it again"</text>
+<text class="m" x="714" y="436"><tspan class="no">nothing close</tspan> → "ask another way"</text>
+
+<rect class="step" x="700" y="470" width="265" height="44" rx="6"/>
+<text class="m" x="714" y="489"><tspan class="code">POST /v1/match</tspan> for other clients,</text>
+<text class="m" x="714" y="506">e.g. <tspan class="code">tools/voice-bench</tspan></text>
+
+<!-- Flow -->
+<path class="a" d="M165,105 H223" marker-end="url(#arr)"/>
+<text class="m" x="176" y="98">audio</text>
+<path class="a" d="M420,135 V158" marker-end="url(#arr)"/>
+<text class="m" x="428" y="151">text</text>
+<path class="a" d="M420,232 V258" marker-end="url(#arr)"/>
+<text class="m" x="428" y="250">not understood</text>
+<path class="a" d="M225,210 H207 V378 H223" marker-end="url(#arr)"/>
+<text class="m" x="204" y="300" transform="rotate(-90 204 300)" text-anchor="middle">understood</text>
+<path class="a" d="M615,288 H698" marker-end="url(#arr)"/>
+<text class="m" x="625" y="281">text</text>
+<path class="a" d="M700,380 H617" marker-end="url(#arr)"/>
+<text class="m" x="628" y="373">intents</text>
+<path class="dash" d="M615,196 H698" marker-end="url(#arr)"/>
+<text class="m" x="622" y="189">same files</text>
+<path class="a" d="M420,416 V448" marker-end="url(#arr)"/>
+<text class="m" x="428" y="437">reply text</text>
+<path class="a" d="M225,480 H90 V202" marker-end="url(#arr)"/>
+<text class="m" x="100" y="472">reply audio</text>
+<path class="a" d="M832,234 V253" marker-end="url(#arr)"/>
+<path class="a" d="M832,321 V338" marker-end="url(#arr)"/>
+
+<text class="m" x="15" y="565">Everything runs on the local network. Whisper, Piper and ha-intent-matcher are separate Wyoming services; one small server can run all three.</text>
+<text class="m" x="15" y="585">Dashed: ha-intent-matcher reads the same sentence files as Home Assistant, so a new sentence is learnt by both after a restart.</text>
+</svg>

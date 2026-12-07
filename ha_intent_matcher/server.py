@@ -10,6 +10,7 @@ from .matcher import Matcher
 
 OPENAPI = Path(__file__).with_name("openapi.json")
 MAX_TEXT = 1000
+MATCHER = web.AppKey("matcher", Matcher)
 
 
 async def h_match(req: web.Request) -> web.Response:
@@ -21,11 +22,11 @@ async def h_match(req: web.Request) -> web.Response:
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
         return web.json_response({"error": f"text must be a non-empty string of at most {MAX_TEXT} characters"},
                                  status=400)
-    return web.json_response(req.app["matcher"].match(text))
+    return web.json_response(req.app[MATCHER].match(text))
 
 
 async def h_health(req: web.Request) -> web.Response:
-    m: Matcher = req.app["matcher"]
+    m: Matcher = req.app[MATCHER]
     c = m.catalog
     return web.json_response({
         "status": "ok",
@@ -42,7 +43,7 @@ async def h_openapi(_: web.Request) -> web.Response:
 
 def make_app(matcher: Matcher) -> web.Application:
     app = web.Application(client_max_size=64 * 1024)
-    app["matcher"] = matcher
+    app[MATCHER] = matcher
     app.router.add_post("/v1/match", h_match)
     app.router.add_get("/v1/health", h_health)
     app.router.add_get("/v1/openapi.json", h_openapi)

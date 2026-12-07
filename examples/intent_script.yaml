@@ -1,7 +1,11 @@
 # Example: Home Assistant answers for two of the intents in examples/sentences/sv/energi.yaml.
 # Put under intent_script: in configuration.yaml or a package. The matcher never answers by itself; it only
-# turns a free question into a sentence these templates recognise. Entity ids are examples.
+# finds which of these intents a free question means. Entity ids are examples.
 intent_script:
+  # The label before an unsure answer, with --guess-intent IntentMatcherGuess (Wyoming).
+  IntentMatcherGuess:
+    speech:
+      text: "Jag uppfattade det som: {{ sentence }}."
   ElNu:
     speech:
       text: >

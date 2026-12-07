@@ -3,14 +3,24 @@
 [![tests](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: experiment (0.1).** Used daily in one Swedish household with local speech-to-text on an Intel N305
-> mini PC (no GPU). The API may change before 1.0, in particular when a Wyoming interface is added.
+> **Status: experiment (0.2).** Used daily in one Swedish household with local speech-to-text on an Intel N305
+> mini PC (no GPU). The API may change before 1.0.
 
-A small local service that makes Home Assistant's built-in conversation agent tolerant. You send it the text of a
-spoken question, often misheard by speech-to-text, and it returns the sentence from **your own custom sentence
-files** that means the same thing. Home Assistant then recognises that sentence exactly and answers with its own
-templates. A small bi-encoder (multilingual-e5-small, 118 M parameters) compares meaning on the CPU in about
-30 ms. It never generates text and it calls no cloud service.
+A small local service that makes Home Assistant's voice assistant tolerant of misheard and rephrased questions.
+It takes the text of a spoken question and finds the intent in **your own custom sentence files** that means the
+same thing. Home Assistant then runs that intent and answers with your own templates (`intent_script`). A small
+bi-encoder (multilingual-e5-small, 118 M parameters) compares meaning on the CPU in about 30 ms. It never
+generates text and it calls no cloud service.
+
+[![Signal flow: a satellite sends audio to Home Assistant's Assist pipeline. Home Assistant tries its own sentences first and sends the rest to ha-intent-matcher over Wyoming, then runs the returned intents and speaks the reply.](docs/signal-flow.svg)](docs/signal-flow.svg)
+
+There are two ways in:
+
+* **Wyoming conversation agent** (above). Add the matcher to Home Assistant's Wyoming integration and choose it as
+  the conversation agent in an Assist pipeline, with "Prefer handling commands locally" on. Home Assistant tries
+  its own sentences first and sends only what it did not understand. The matcher answers with an intent and slot
+  values, and Home Assistant runs it. The matcher needs no token and never calls Home Assistant.
+* **HTTP API** for your own client, which then sends the matched sentence to Home Assistant:
 
 ```text
 "hur mycket strand drar huset nu"        Whisper on CPU heard "strand" for "ström"
@@ -38,9 +48,10 @@ the answers stay in Home Assistant.
    product.
 3. **Slots.** Embeddings barely tell names, rooms and days apart, so slot values are read from the raw text with
    fuzzy matching. A required slot that is not clearly in the text counts as guessed.
-4. **Decision.** `sure` (send the canonical sentence), `unsure` (ask Home Assistant with the raw text first; then
-   answer the most likely reading, saying what was understood), `none` (ask the user to rephrase). A guessed
-   required slot is never `sure`. Thresholds are calibrated with the evaluation tool.
+4. **Decision.** `sure` (answer), `unsure` (answer the most likely reading, saying what was understood),
+   `none` (ask the user to rephrase). A guessed required slot is never `sure`; the user is asked to say it again.
+   Never "Did you mean …?", because nothing can handle the "yes" that follows. Thresholds are calibrated with
+   the evaluation tool.
 
 Details: [`docs/architecture.md`](docs/architecture.md). Measurements: [`docs/evaluation.md`](docs/evaluation.md).
 
@@ -62,7 +73,7 @@ change things unless they are `sure`.
 python -m venv .venv && . .venv/bin/activate
 pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install -r requirements.txt
-python -m ha_intent_matcher --sentences examples/sentences/sv      # binds 127.0.0.1:8090
+python -m ha_intent_matcher --sentences examples/sentences/sv      # HTTP on 127.0.0.1:8090
 
 curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' \
      -d '{"text": "hur mycket strand drar huset nu"}'
@@ -73,11 +84,44 @@ Or as a container (CPU only; models download into `/data` on first start):
 
 ```bash
 podman build -t ha-intent-matcher .
-podman run -v /path/to/config/custom_sentences/sv:/sentences:ro -v hims-data:/data -p 8090:8090 \
-    ha-intent-matcher --sentences /sentences
+podman run -v /path/to/config/custom_sentences/sv:/sentences:ro -v hims-data:/data -p 10500:10500 \
+    ha-intent-matcher --sentences /sentences --wyoming tcp://0.0.0.0:10500 --guess-intent IntentMatcherGuess
 ```
 
 Point `--sentences` at the same files Home Assistant reads, so a new sentence is learnt by both after a restart.
+
+## Home Assistant as the client (Wyoming)
+
+1. Start the matcher with `--wyoming tcp://0.0.0.0:10500`.
+2. **Settings → Devices & services → Add integration → Wyoming Protocol**, with the host and port 10500. It shows
+   up as a conversation agent named ha-intent-matcher.
+3. **Settings → Voice assistants**: create or edit an assistant. Choose ha-intent-matcher as the conversation
+   agent and turn on **Prefer handling commands locally**. Speech-to-text and text-to-speech can be any engines,
+   for example Wyoming Whisper and Piper.
+4. Optional, for labelled guesses: start with `--guess-intent IntentMatcherGuess` and add its reply to
+   `intent_script` (it gets the slot `sentence`):
+
+   ```yaml
+   intent_script:
+     IntentMatcherGuess:
+       speech:
+         text: "Jag uppfattade det som: {{ sentence }}."
+   ```
+
+   An unsure match then returns two intents. Home Assistant runs both and reads "Jag uppfattade det som: …"
+   followed by the answer. Without the option, an unsure match is answered without the label. Do not set the
+   option before the intent exists in Home Assistant, or unsure answers fail.
+
+What the matcher returns, per decision:
+
+| Decision | Wyoming reply | Heard |
+|---|---|---|
+| `sure` | `intent` with slots | the answer |
+| `unsure` | `intents-start`, guess intent, `intent`, `intents-stop` | "I understood that as: …" and the answer |
+| `unsure`, name or room guessed | `not-recognized` | "Please say it again" (`--say-again`) |
+| `none` | `not-recognized` | "Please ask another way" (`--rephrase`) |
+
+The phrases have Swedish and English defaults, chosen by the catalog's language.
 
 ## API
 
@@ -89,35 +133,31 @@ Point `--sentences` at the same files Home Assistant reads, so a new sentence is
 
 Options: `--model` (`e5-small` default, `kb-sbert`, or any sentence-transformers id with `--prefix`), `--sure`,
 `--margin`, `--unsure`, `--threads` (default 2; more threads make a single short sentence slower), `--cache-dir`,
-`--host`, `--port`. The service has no authentication and binds
-loopback by default; it only reads your sentence files.
+`--host`, `--port` (HTTP), `--wyoming`, `--guess-intent`, `--say-again`, `--rephrase` (Wyoming). Neither interface
+has authentication. HTTP binds loopback by default; bind Wyoming to an address Home Assistant can reach on a
+trusted network. The service only reads your sentence files.
 
-## Integration
-
-Today the service is called by a client between speech-to-text and Home Assistant's conversation API. The
-recommended client policy is in [`docs/architecture.md`](docs/architecture.md#client-policy), and
-[`tools/voice-bench`](tools/voice-bench/README.md) implements it: a phone page that streams the microphone to a
-Wyoming STT, calls the matcher and Home Assistant, plays a Wyoming TTS reply and measures every step.
-
-Planned: a Wyoming interface, so voice satellites going through Home Assistant's Assist pipeline can use it,
-either as a speech-to-text proxy that returns the canonical sentence or as a conversation agent.
+An HTTP client calls the matcher between speech-to-text and Home Assistant's conversation API and applies the
+policy itself ([`docs/architecture.md`](docs/architecture.md#client-policy)).
+[`tools/voice-bench`](tools/voice-bench/README.md) does that: a phone page that streams the microphone to a Wyoming
+STT, calls the matcher and Home Assistant, plays a Wyoming TTS reply and measures every step.
 
 ## Repository layout
 
 ```text
-ha_intent_matcher/  catalog.py (hassil expansion), matcher.py (embedding, slots, decision), server.py,
-                    eval.py (evaluation and threshold search), openapi.json
+ha_intent_matcher/  catalog.py (hassil expansion), matcher.py (embedding, slots, decision), server.py (HTTP),
+                    wyoming_server.py, eval.py (evaluation and threshold search), openapi.json
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
 tools/voice-bench/  phone test page for the whole voice chain
-docs/               architecture.md, evaluation.md
-tests/              unit and HTTP tests with a fake encoder (no model)
+docs/               architecture.md, evaluation.md, signal-flow.svg
+tests/              unit, HTTP and Wyoming tests with a fake encoder (no model)
 ```
 
 ## Tests
 
 ```bash
 pip install -r tests/requirements-dev.txt
-python -m unittest discover tests
+python -m unittest discover -s tests -t tests
 ```
 
 ## License

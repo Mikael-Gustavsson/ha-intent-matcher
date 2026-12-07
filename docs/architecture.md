@@ -11,7 +11,10 @@
               slot check on the raw text (rapidfuzz) → canonical sentence → decision
                                                                    │
  server.py    POST /v1/match · GET /v1/health · GET /v1/openapi.json  (aiohttp, loopback by default)
+ wyoming_server.py   describe → info · transcript → intent(s) or not-recognized  (optional, --wyoming)
 ```
+
+The whole voice chain with Home Assistant as the client: [signal-flow.svg](signal-flow.svg).
 
 ## Catalog
 
@@ -67,8 +70,9 @@ turned out not to add safety on top of the score (see [evaluation](evaluation.md
 
 ## Client policy
 
-The matcher only classifies; what a client does with `unsure` is a product decision. The policy in
-`tools/voice-bench` came from testing with a household:
+The matcher classifies; what to do with `unsure` is a product decision. This policy came from testing with a
+household. The Wyoming interface implements it together with Home Assistant (next section). An HTTP client such as
+`tools/voice-bench` implements it itself:
 
 1. `sure` → send `canonical` to `/api/conversation/process`.
 2. Otherwise send the **raw text** first, so Home Assistant's built-in sentences (time, timers) still work.
@@ -81,9 +85,34 @@ The matcher only classifies; what a client does with `unsure` is a product decis
 pipeline cannot handle. Stating the interpretation lets the listener notice a wrong guess without inviting a
 reply. Rule 3 is only for questions; anything that changes state should require `sure`.
 
+## Wyoming
+
+Home Assistant's Wyoming integration accepts two kinds of conversation service: *intent* (text in, intent out;
+Home Assistant runs the intent) and *handle* (text in, finished reply out). The matcher is an intent service:
+
+* The reply comes from your own `intent_script`, so the matcher never needs a token or calls Home Assistant, and
+  Home Assistant's permissions and exposure rules apply as usual.
+* Rule 2 of the policy is built in. With **Prefer handling commands locally**, the pipeline runs Home Assistant's
+  own sentence matching first and passes only what it did not understand to the agent.
+* `sure` returns one `intent` with the slot values from the catalog (list output values such as `kontor`, the same
+  values hassil would give).
+* `unsure` returns two intents between `intents-start` and `intents-stop`: the guess intent with the slot
+  `sentence` (the canonical sentence) and then the answer. Home Assistant runs them in order and joins their
+  replies, so the label is spoken first. The guess intent is an ordinary `intent_script` in Home Assistant, so
+  its wording is yours. Without `--guess-intent`, the answer is returned alone.
+* `unsure` with a guessed required slot, and `none`, return `not-recognized` with a phrase. Home Assistant speaks
+  it as the error message.
+
+A *handle* service could compose the label itself, but it would have to call Home Assistant's conversation API to
+get the answer, with a token and a round trip back. Two intents keep the matcher a pure classifier.
+
+Each request opens a new TCP connection. Matching runs on the event loop (about 30 ms), which is fine for a
+household with one or a few satellites.
+
 ## Security and privacy
 
-* Binds `127.0.0.1` by default; there is no authentication. With container networking, publish the port only
-  to the client that needs it.
+* HTTP binds `127.0.0.1` by default; neither HTTP nor Wyoming has authentication. Wyoming must be reachable from
+  Home Assistant, so bind it on a trusted network. It only returns intent names and slot values; Home Assistant
+  decides what runs.
 * Reads only the sentence files. Stores the embedding cache and the model download, never request text.
 * No cloud service at run time; the model is downloaded once from Hugging Face.
