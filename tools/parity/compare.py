@@ -155,8 +155,12 @@ def post(url: str, text: str) -> dict:
     return json.load(urllib.request.urlopen(r))
 
 
+# A reply ends with one of these; an intent ends it only outside intents-start ... intents-stop.
+LAST = {"info", "not-recognized", "intents-stop"}
+
+
 def wyoming(address: str, event_type: str, data: dict) -> list:
-    """Send one event and read the reply events until the server has nothing more for a moment."""
+    """Send one event and read the reply events up to the last one of the reply."""
     import socket
 
     host, port = address.removeprefix("tcp://").rsplit(":", 1)
@@ -164,13 +168,9 @@ def wyoming(address: str, event_type: str, data: dict) -> list:
         body = json.dumps(data).encode()
         sock.sendall(json.dumps({"type": event_type, "data_length": len(body)}).encode() + b"\n" + body)
         f = sock.makefile("rb")
-        events = []
+        events, multi = [], False
         while True:
-            sock.settimeout(1.0 if events else 10)
-            try:
-                line = f.readline()
-            except (TimeoutError, OSError):
-                break
+            line = f.readline()
             if not line:
                 break
             header = json.loads(line)
@@ -180,6 +180,9 @@ def wyoming(address: str, event_type: str, data: dict) -> list:
             if header.get("payload_length"):
                 f.read(header["payload_length"])
             events.append((header["type"], ev))
+            multi = multi or header["type"] == "intents-start"
+            if header["type"] in LAST or (header["type"] == "intent" and not multi):
+                break
     return events
 
 
