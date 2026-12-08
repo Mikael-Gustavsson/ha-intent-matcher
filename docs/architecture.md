@@ -14,6 +14,10 @@
  wyoming.rs   describe → info · transcript → intent(s) or not-recognized  (optional, --wyoming)
 ```
 
+The modules, what each does, and what they read and who calls them:
+
+[![The modules of the binary with their inputs (sentence files, Hugging Face, the cache volume) and clients (Home Assistant over Wyoming, your own clients and the parity tool over HTTP).](architecture.svg)](architecture.svg)
+
 The whole voice chain with Home Assistant as the client: [signal-flow.svg](signal-flow.svg).
 
 ## Catalog

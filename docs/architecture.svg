@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1430 910" width="1430" height="910" role="img" aria-labelledby="t d">
+<title id="t">ha-intent-matcher internal architecture</title>
+<desc id="d">The binary has seven modules. main.rs wires them at start-up. catalog.rs reads the sentence files and expands them with template.rs, a port of hassil. encoder.rs embeds text with a BERT model fetched once from Hugging Face into the cache volume. matcher.rs embeds the catalog once, cached by the catalog's hash, and for each question finds the nearest sentence, checks slot values with fuzz.rs and decides sure, unsure or none. wyoming.rs serves Home Assistant's Wyoming integration as a conversation agent; http.rs serves POST /v1/match and GET /v1/health to your own clients and the parity tool.</desc>
+<style>
+  .bg { fill: #ffffff; }
+  .step { fill: #f6f8fa; stroke: #8c959f; }
+  .ha { fill: #ddf4ff; stroke: #0969da; }
+  .him { fill: #dafbe1; stroke: #1a7f37; }
+  .data { fill: #fff8c5; stroke: #9a6700; }
+  .tool { fill: #fbefff; stroke: #8250df; }
+  text { fill: #1f2328; font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .h { font-weight: 600; font-size: 14px; }
+  .title { font-weight: 700; font-size: 15px; }
+  .m { fill: #57606a; font-size: 12px; }
+  .s { fill: #57606a; font-size: 11px; }
+  .b { font-weight: 600; fill: #1f2328; }
+  .code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .ok { fill: #1a7f37; } .warn { fill: #9a6700; } .no { fill: #cf222e; }
+  .a { stroke: #57606a; stroke-width: 1.6; fill: none; }
+  .dash { stroke: #57606a; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+  .tip { fill: #57606a; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .step { fill: #161b22; stroke: #6e7681; }
+    .ha { fill: #0c2d6b; stroke: #4493f8; }
+    .him { fill: #0f3a1d; stroke: #3fb950; }
+    .data { fill: #3b2e00; stroke: #d29922; }
+    .tool { fill: #2e1a4a; stroke: #a371f7; }
+    text, .b { fill: #e6edf3; }
+    .m, .s { fill: #9198a1; }
+    .ok { fill: #3fb950; } .warn { fill: #d29922; } .no { fill: #f85149; }
+    .a, .dash { stroke: #9198a1; }
+    .tip { fill: #9198a1; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path class="tip" d="M0,0 L10,5 L0,10 z"/>
+  </marker>
+</defs>
+<rect class="bg" width="1430" height="910"/>
+
+<text class="title" x="20" y="34">ha-intent-matcher · modules and what they talk to</text>
+<text class="m" x="20" y="52">Left: what it reads. Right: who asks it. Dashed arrows run once at start-up; solid arrows run for every question.</text>
+
+<!-- ===================== Left: inputs ===================== -->
+<rect class="data" x="20" y="200" width="220" height="130" rx="8"/>
+<text class="h" x="34" y="224">Sentence files</text>
+<text class="m code" x="34" y="245">custom_sentences/&lt;lang&gt;/</text>
+<text class="m" x="34" y="263">mounted read-only (--sentences).</text>
+<text class="m" x="34" y="281">The same files Home Assistant</text>
+<text class="m" x="34" y="299">reads. Restart the container</text>
+<text class="m" x="34" y="317">after changing them.</text>
+
+<rect class="data" x="20" y="470" width="220" height="75" rx="8"/>
+<text class="h" x="34" y="494">Hugging Face</text>
+<text class="m" x="34" y="514">model files over HTTPS, first</text>
+<text class="m" x="34" y="532">start only (or --model /dir)</text>
+
+<rect class="data" x="20" y="560" width="220" height="130" rx="8"/>
+<text class="h" x="34" y="584">Cache (/data volume)</text>
+<text class="m" x="34" y="605"><tspan class="code">models/</tspan>  the model files</text>
+<text class="m code" x="34" y="624">&lt;model&gt;-&lt;sha&gt;.f32</text>
+<text class="m" x="34" y="642">catalog embeddings, rebuilt</text>
+<text class="m" x="34" y="660">when the sentence files change.</text>
+<text class="m" x="34" y="678">Never any question text.</text>
+
+<!-- ===================== The binary ===================== -->
+<rect class="him" x="270" y="70" width="790" height="640" rx="10"/>
+<text class="title" x="290" y="94">ha-intent-matcher · one statically linked Rust binary in a FROM scratch image</text>
+
+<!-- main.rs -->
+<rect class="step" x="290" y="108" width="750" height="70" rx="6"/>
+<text class="h" x="304" y="130">main.rs</text><text class="m" x="370" y="130">start-up and wiring</text>
+<text class="m" x="304" y="149">Reads the flags, picks the model preset and thresholds, then builds Catalog → encoder → Matcher. Serves HTTP and,</text>
+<text class="m" x="304" y="167">with --wyoming, Wyoming on one tokio thread; each match runs on a blocking thread. --eval runs a test set and exits.</text>
+
+<!-- catalog.rs -->
+<rect class="step" x="290" y="200" width="250" height="130" rx="6"/>
+<text class="h" x="304" y="224">catalog.rs</text><text class="m" x="384" y="224">the catalog</text>
+<text class="m" x="304" y="244">Merges the files as HA does and</text>
+<text class="m" x="304" y="262">expands every template into all its</text>
+<text class="m" x="304" y="280">sentences, each labelled with intent</text>
+<text class="m" x="304" y="298">and slot values. Also: slot surface</text>
+<text class="m" x="304" y="316">forms, required slots, language, sha.</text>
+
+<!-- template.rs -->
+<rect class="step" x="290" y="355" width="250" height="95" rx="6"/>
+<text class="h" x="304" y="379">template.rs</text><text class="m" x="392" y="379">port of hassil</text>
+<text class="m" x="304" y="399">Parses HA's template syntax</text>
+<text class="m" x="304" y="417">(alternatives, [optional], {lists},</text>
+<text class="m" x="304" y="435">&lt;rules&gt;) and expands like hassil.</text>
+
+<!-- encoder.rs -->
+<rect class="step" x="290" y="470" width="250" height="110" rx="6"/>
+<text class="h" x="304" y="494">encoder.rs</text><text class="m" x="384" y="494">embeddings</text>
+<text class="m" x="304" y="514">BERT on the CPU (candle), the</text>
+<text class="m" x="304" y="532">model's tokenizer, pooling, L2 norm.</text>
+<text class="m" x="304" y="550">Fetches missing model files once.</text>
+<text class="m" x="304" y="568">Trait Encoder; tests use a fake one.</text>
+
+<!-- fuzz.rs -->
+<rect class="step" x="290" y="615" width="250" height="75" rx="6"/>
+<text class="h" x="304" y="639">fuzz.rs</text><text class="m" x="360" y="639">rapidfuzz's partial_ratio</text>
+<text class="m" x="304" y="659">Score 0–100 for a slot value's</text>
+<text class="m" x="304" y="677">surface form inside the question.</text>
+
+<!-- matcher.rs -->
+<rect class="step" x="570" y="200" width="230" height="490" rx="6"/>
+<text class="h" x="584" y="224">matcher.rs</text><text class="m" x="664" y="224">the decision</text>
+<text class="b" x="584" y="250" font-size="12">At start-up</text>
+<text class="m" x="584" y="268">Embeds the catalog once, or reads</text>
+<text class="m" x="584" y="286">the cache for this model and sha.</text>
+<text class="b" x="584" y="316" font-size="12">Per question (match_text)</text>
+<text class="m" x="584" y="336">1  normalise and embed the text</text>
+<text class="m" x="584" y="356">2  cosine to every catalog sentence;</text>
+<text class="m" x="598" y="373">best per intent → score, margin</text>
+<text class="m" x="584" y="393">3  slot values from the raw text</text>
+<text class="m" x="598" y="410">with fuzz.rs; a required slot that</text>
+<text class="m" x="598" y="427">is not clearly there is "guessed"</text>
+<text class="m" x="584" y="447">4  canonical sentence: the best</text>
+<text class="m" x="598" y="464">one with that intent and slots</text>
+<text class="m" x="584" y="484">5  decision from the thresholds:</text>
+<text class="m ok" x="598" y="502">sure</text><text class="m" x="628" y="502">score ≥ 0.91, nothing guessed</text>
+<text class="m warn" x="598" y="520">unsure</text><text class="m" x="644" y="520">score ≥ 0.86</text>
+<text class="m no" x="598" y="538">none</text><text class="m" x="632" y="538">below</text>
+<text class="s" x="584" y="566">Thresholds are e5-small's preset;</text>
+<text class="s" x="584" y="582">--sure, --unsure, --margin override.</text>
+<text class="b" x="584" y="612" font-size="12">Result</text>
+<text class="m" x="584" y="630">intent, slots, canonical, score,</text>
+<text class="m" x="584" y="648">margin, decision, slot_unsure,</text>
+<text class="m" x="584" y="666">alternatives, ms</text>
+
+<!-- wyoming.rs -->
+<rect class="step" x="830" y="200" width="210" height="225" rx="6"/>
+<text class="h" x="844" y="224">wyoming.rs</text>
+<text class="m" x="844" y="244">Wyoming intent service, TCP</text>
+<text class="m" x="844" y="262">:10500. Only with --wyoming.</text>
+<text class="m" x="844" y="284"><tspan class="code">describe</tspan> → info</text>
+<text class="m" x="858" y="301">(name, language, intents)</text>
+<text class="m" x="844" y="322"><tspan class="code">transcript</tspan> → match, then:</text>
+<text class="m ok" x="844" y="342">sure</text><text class="m" x="874" y="342">intent + slots</text>
+<text class="m warn" x="844" y="360">unsure</text><text class="m" x="890" y="360">guess intent, intent</text>
+<text class="m no" x="844" y="378">guessed slot, none</text>
+<text class="m" x="858" y="395">not-recognized + phrase</text>
+<text class="s" x="844" y="414">Phrases: Swedish or English default.</text>
+
+<!-- http.rs -->
+<rect class="step" x="830" y="440" width="210" height="250" rx="6"/>
+<text class="h" x="844" y="464">http.rs</text><text class="m" x="900" y="464">HTTP API (axum)</text>
+<text class="m" x="844" y="484">127.0.0.1:8090 by default</text>
+<text class="m code" x="844" y="508">POST /v1/match</text>
+<text class="m" x="858" y="526">{"text"} → the result</text>
+<text class="m code" x="844" y="550">GET /v1/health</text>
+<text class="m" x="858" y="568">model, thresholds, catalog</text>
+<text class="m code" x="844" y="592">GET /v1/openapi.json</text>
+<text class="m" x="858" y="610">the contract (openapi.json)</text>
+<text class="m" x="844" y="636">Text at most 1 000 characters.</text>
+<text class="m" x="844" y="654">No authentication on either</text>
+<text class="m" x="844" y="672">port: keep them on a trusted net.</text>
+
+<!-- ===================== Right: clients ===================== -->
+<rect class="ha" x="1160" y="200" width="250" height="225" rx="8"/>
+<text class="h" x="1174" y="224">Home Assistant</text>
+<text class="m" x="1174" y="244">Wyoming integration → the</text>
+<text class="m" x="1174" y="262">conversation agent of an Assist</text>
+<text class="m" x="1174" y="280">pipeline, with "Prefer handling</text>
+<text class="m" x="1174" y="298">commands locally" on: HA tries its</text>
+<text class="m" x="1174" y="316">own sentences first and sends only</text>
+<text class="m" x="1174" y="334">the rest. Runs the returned intents</text>
+<text class="m" x="1174" y="352">with your intent_script and speaks</text>
+<text class="m" x="1174" y="370">the reply.</text>
+<text class="m" x="1174" y="396">The matcher never calls HA and</text>
+<text class="m" x="1174" y="414">holds no token.</text>
+
+<rect class="tool" x="1160" y="470" width="250" height="110" rx="8"/>
+<text class="h" x="1174" y="494">Your own clients</text>
+<text class="m" x="1174" y="514">Scripts, test pages, monitoring.</text>
+<text class="m" x="1174" y="532">A client that answers by itself</text>
+<text class="m" x="1174" y="550">follows the client policy in</text>
+<text class="m" x="1174" y="568">architecture.md.</text>
+
+<rect class="tool" x="1160" y="595" width="250" height="95" rx="8"/>
+<text class="h" x="1174" y="619">tools/parity</text><text class="m" x="1268" y="619">development</text>
+<text class="m" x="1174" y="639">Python: compares the catalog with</text>
+<text class="m" x="1174" y="657">hassil's, and the answers of two</text>
+<text class="m" x="1174" y="675">builds (also over Wyoming).</text>
+
+<!-- ===================== Arrows ===================== -->
+<!-- start-up -->
+<path class="dash" d="M240,265 H288" marker-end="url(#arr)"/>
+<path class="dash" d="M415,330 V353" marker-end="url(#arr)"/>
+<path class="dash" d="M540,265 H568" marker-end="url(#arr)"/>
+<path class="dash" d="M240,507 H288" marker-end="url(#arr)"/>
+<path class="dash" d="M240,572 H288" marker-end="url(#arr)"/>
+<path class="dash" d="M240,602 H568" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<text class="s" x="300" y="597">catalog embeddings (read, or written once)</text>
+<!-- per question -->
+<path class="a" d="M540,525 H568" marker-end="url(#arr)"/>
+<path class="a" d="M540,652 H568" marker-end="url(#arr)"/>
+<path class="a" d="M828,330 H802" marker-end="url(#arr)"/>
+<path class="a" d="M828,520 H802" marker-end="url(#arr)"/>
+<!-- Home Assistant <-> wyoming.rs -->
+<path class="a" d="M1158,290 H1042" marker-end="url(#arr)"/>
+<text class="s" x="1052" y="283">describe, transcript</text>
+<path class="a" d="M1042,340 H1158" marker-end="url(#arr)"/>
+<text class="s" x="1052" y="333">info, intent(s),</text>
+<text class="s" x="1052" y="357">not-recognized</text>
+<!-- clients -> http.rs -->
+<path class="a" d="M1158,515 H1042" marker-end="url(#arr)"/>
+<text class="s" x="1052" y="508">POST /v1/match</text>
+<path class="a" d="M1158,640 H1042" marker-end="url(#arr)"/>
+<text class="s" x="1052" y="633">/v1/match, /health</text>
+
+<!-- ===================== One question ===================== -->
+<rect class="step" x="20" y="735" width="1390" height="100" rx="8"/>
+<text class="h" x="36" y="760">One question over Wyoming, 10–30 ms on a small x86 CPU</text>
+<text class="m" x="36" y="784">HA sends <tspan class="code">transcript</tspan> → wyoming.rs → matcher.match_text on a blocking thread → encoder.rs embeds the question → dot product with the ~2 000 catalog vectors in memory → best sentence per intent</text>
+<text class="m" x="36" y="804">→ fuzz.rs checks the slot values in the raw text → canonical sentence and decision → wyoming.rs replies with intent(s) or not-recognized → HA runs your intent_script and speaks the answer.</text>
+<text class="m" x="36" y="824">Over HTTP the same match_text result goes back as JSON, and the client decides what to do with it (docs/architecture.md, "Client policy").</text>
+
+<!-- ===================== Legend ===================== -->
+<rect class="him" x="20" y="860" width="18" height="14" rx="3"/><text class="m" x="46" y="872">the binary</text>
+<rect class="step" x="130" y="860" width="18" height="14" rx="3"/><text class="m" x="156" y="872">module (src/*.rs)</text>
+<rect class="data" x="290" y="860" width="18" height="14" rx="3"/><text class="m" x="316" y="872">files it reads or writes</text>
+<rect class="ha" x="480" y="860" width="18" height="14" rx="3"/><text class="m" x="506" y="872">Home Assistant</text>
+<rect class="tool" x="620" y="860" width="18" height="14" rx="3"/><text class="m" x="646" y="872">other HTTP clients</text>
+<path class="dash" d="M840,867 H880" marker-end="url(#arr)"/><text class="m" x="888" y="872">once, at start-up</text>
+<path class="a" d="M1010,867 H1050" marker-end="url(#arr)"/><text class="m" x="1058" y="872">every question</text>
+</svg>
