@@ -38,13 +38,15 @@ pub fn model_dir(model: &str, cache_dir: &Path) -> Result<PathBuf> {
         if path.exists() || missing_marker.exists() {
             continue;
         }
-        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::create_dir_all(path.parent().unwrap())
+            .with_context(|| format!("{} (is the cache directory writable?)", dir.display()))?;
         let url = format!("https://huggingface.co/{model}/resolve/main/{file}");
         println!("downloading {url}");
         match ureq::get(&url).call() {
             Ok(mut resp) => {
                 let tmp = path.with_extension("part");
-                let mut out = std::fs::File::create(&tmp)?;
+                let mut out = std::fs::File::create(&tmp)
+                    .with_context(|| format!("{} (is the cache directory writable?)", tmp.display()))?;
                 std::io::copy(&mut resp.body_mut().with_config().limit(u64::MAX).reader(), &mut out)
                     .with_context(|| url.clone())?;
                 std::fs::rename(&tmp, &path)?;

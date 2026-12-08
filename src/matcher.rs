@@ -103,12 +103,16 @@ fn embeddings(catalog: &Catalog, encoder: &dyn Encoder, cache_dir: Option<&Path>
     }
     let texts: Vec<String> = catalog.rows.iter().map(|r| norm(&r.text)).collect();
     let emb = encoder.encode(&texts)?;
+    // Without a writable cache the service still works; it only embeds the catalog again at the next start.
     if let Some(path) = &cache {
-        std::fs::create_dir_all(path.parent().unwrap())?;
         let bytes: Vec<u8> = emb.iter().flatten().flat_map(|f| f.to_le_bytes()).collect();
         let tmp = path.with_extension("part");
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(&tmp, path)?;
+        let written = std::fs::create_dir_all(path.parent().unwrap())
+            .and_then(|_| std::fs::write(&tmp, bytes))
+            .and_then(|_| std::fs::rename(&tmp, path));
+        if let Err(e) = written {
+            eprintln!("warning: cannot write the embedding cache {}: {e}", path.display());
+        }
     }
     Ok(emb)
 }

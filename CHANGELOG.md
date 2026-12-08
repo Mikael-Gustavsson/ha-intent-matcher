@@ -10,10 +10,24 @@ API. Each release's section becomes its GitHub Release notes.
   thresholds, as `tools/eval.py` did, with the same results. No running service and no Python needed; `-` reads the
   test set from standard input, so it also runs inside the container (`docker exec -i ... --eval -`).
 - Options as environment variables: `HIM_` and the option's name, e.g. `HIM_GUESS_INTENT`. The command line wins.
+- `--healthcheck`, and a `HEALTHCHECK` in the image (the image has no curl).
+
+### Changed
+- The image runs as the unprivileged user 65532, and its defaults (`HIM_HOST`, `HIM_CACHE_DIR`) are environment
+  variables instead of entrypoint options.
+- A cache directory that cannot be written is no longer fatal once the model is there: the catalog is then embedded
+  again at each start, with a warning.
 
 ### Removed
 - `tools/eval.py` (replaced by `--eval`) and the voice-bench test page, which measured one household's voice chain
   and now lives outside this repository. Python is only needed for the parity check (`tools/parity`).
+
+### Upgrading
+- A volume created by an older image is owned by root. The model in it is still read, but new embeddings cannot be
+  cached until it is given to the new user, for example
+  `docker run --rm -v hims-data:/data alpine chown -R 65532:65532 /data`, or for a bind mount `chown -R 65532:65532`
+  on the host directory.
+- If you set `--port` on the command line, set `HIM_PORT` instead, so that the health check finds the API.
 
 ## [0.3.1] - 2026-12-08
 

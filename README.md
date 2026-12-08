@@ -161,10 +161,12 @@ Options: `--model` (`e5-small` default, `kb-sbert`, another Hugging Face BERT se
 `--prefix`, or a local model directory), `--sure`, `--margin`, `--unsure`, `--threads` (default 2; more threads
 make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`,
 `--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--eval FILE` and `--details` (run a test
-set and exit; `-` reads standard input).
+set and exit; `-` reads standard input), `--healthcheck` (exit 0 if the HTTP API answers; the image uses it as its
+`HEALTHCHECK`).
 
 Every option with a value can also be set as an environment variable: `HIM_` and the name in capitals, for example
-`HIM_GUESS_INTENT=IntentMatcherGuess` or `HIM_SENTENCES=/a:/b`. The command line wins over the environment.
+`HIM_GUESS_INTENT=IntentMatcherGuess` or `HIM_SENTENCES=/a:/b`. The command line wins over the environment. The
+image sets `HIM_HOST=0.0.0.0` and `HIM_CACHE_DIR=/data/cache`, and runs as the unprivileged user 65532.
 
 ```text
 src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, matcher.rs,

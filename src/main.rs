@@ -41,6 +41,7 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
   --dump-catalog       print the expanded catalog as JSON and exit (no model needed)
   --eval FILE          run a test set (YAML; - reads standard input), print the outcomes and exit
   --details            with --eval: one line per question
+  --healthcheck        exit 0 if the HTTP API on --host/--port answers /v1/health, else 1 (for containers)
 
 Every option with a value except --eval can also be set in the environment: HIM_ and the option's name in capitals,
 with _ for -, e.g. HIM_GUESS_INTENT=IntentMatcherGuess. HIM_SENTENCES takes several paths separated by ':'.
@@ -84,6 +85,7 @@ struct Args {
     dump_catalog: bool,
     eval: Option<String>,
     details: bool,
+    healthcheck: bool,
 }
 
 fn env_name(option: &str) -> String {
@@ -116,7 +118,7 @@ fn parse_args(cli: impl IntoIterator<Item = String>, env: impl Fn(&str) -> Optio
     if a.sentences.is_empty() {
         a.sentences = from_env;
     }
-    if a.sentences.is_empty() {
+    if a.sentences.is_empty() && !a.healthcheck {
         bail!("--sentences is required (see --help)");
     }
     Ok(a)
@@ -135,6 +137,10 @@ fn parse_into(a: &mut Args, args: impl IntoIterator<Item = String>) -> Result<()
         }
         if flag == "--details" {
             a.details = true;
+            continue;
+        }
+        if flag == "--healthcheck" {
+            a.healthcheck = true;
             continue;
         }
         let (flag, inline) = match flag.split_once('=') {
@@ -168,8 +174,40 @@ fn parse_into(a: &mut Args, args: impl IntoIterator<Item = String>) -> Result<()
     Ok(())
 }
 
+/// GET /v1/health on the configured HTTP address; a wildcard address is checked on loopback.
+fn healthcheck(a: &Args) -> Result<()> {
+    let host = match a.host.as_deref().unwrap_or("127.0.0.1") {
+        "0.0.0.0" => "127.0.0.1",
+        "::" => "::1",
+        h => h,
+    };
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let url = format!("http://{host}:{}/v1/health", a.port.unwrap_or(8090));
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(5)))
+        .build()
+        .into();
+    let body = agent.get(&url).call()?.body_mut().read_to_string()?;
+    let health: serde_json::Value = serde_json::from_str(&body)?;
+    if health["status"] != "ok" {
+        bail!("{url}: {body}");
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let a = parse_args(std::env::args().skip(1), |k| std::env::var(k).ok())?;
+    if a.healthcheck {
+        if let Err(e) = healthcheck(&a) {
+            eprintln!("unhealthy: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let catalog = Catalog::load(&a.sentences)?;
     if a.dump_catalog {
         println!("{}", serde_json::to_string(&catalog.dump())?);
@@ -326,5 +364,28 @@ mod tests {
         assert!(parse(&[], &[]).is_err(), "sentences are required");
         let e = parse(&[], &[("HIM_SENTENCES", "/s"), ("HIM_PORT", "x")]).unwrap_err();
         assert!(format!("{e:#}").contains("HIM_"), "{e:#}");
+        assert!(
+            parse(&["--healthcheck"], &[]).unwrap().healthcheck,
+            "no sentences needed"
+        );
+    }
+
+    #[tokio::test]
+    async fn healthcheck_passes_against_the_api() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let app = http::app(Arc::new(crate::matcher::tests::matcher()));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let a = parse(&["--healthcheck", "--host", "0.0.0.0", "--port", &port], &[]).unwrap();
+        tokio::task::spawn_blocking(move || healthcheck(&a))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[test]
+    fn healthcheck_fails_without_a_server() {
+        let a = parse(&["--healthcheck", "--port", "1"], &[]).unwrap();
+        assert!(healthcheck(&a).is_err());
     }
 }

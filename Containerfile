@@ -10,9 +10,18 @@ COPY Cargo.toml Cargo.lock openapi.json ./
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cargo build --release --locked && cp target/release/ha-intent-matcher /ha-intent-matcher
+RUN mkdir -p /out/data/cache
 
 FROM scratch
 COPY --from=build /ha-intent-matcher /ha-intent-matcher
+# Runs as an unprivileged user. A new volume on /data takes this ownership; an older one needs a chown (CHANGELOG).
+COPY --from=build --chown=65532:65532 /out/data /data
+USER 65532:65532
 EXPOSE 8090 10500
-# Listens on all interfaces inside the container; pass --host 127.0.0.1 last to override with host networking.
-ENTRYPOINT ["/ha-intent-matcher", "--host", "0.0.0.0", "--cache-dir", "/data/cache"]
+# Defaults as environment variables, so that options given as HIM_* (or on the command line) override them.
+# The HTTP API listens on all interfaces inside the container; set HIM_HOST=127.0.0.1 with host networking.
+ENV HIM_HOST=0.0.0.0 HIM_CACHE_DIR=/data/cache
+# The first start downloads the model (about 0.5 GB), hence the long start period. The check reads HIM_HOST and
+# HIM_PORT, so set the port that way rather than with --port.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10m CMD ["/ha-intent-matcher", "--healthcheck"]
+ENTRYPOINT ["/ha-intent-matcher"]
