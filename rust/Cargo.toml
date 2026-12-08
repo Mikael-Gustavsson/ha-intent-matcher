@@ -1,0 +1,24 @@
+[package]
+name = "hims-embed"
+version = "0.0.1"
+edition = "2024"
+description = "Spike: multilingual-e5-small embeddings in pure Rust, for a FROM scratch container"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+# Pure Rust regex (no Oniguruma, no C++ suffix array): the XLM-R tokenizer is Unigram + Metaspace.
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+serde_json = "1"
+# rustls with bundled Mozilla roots: the scratch image has no CA store.
+ureq = "3"
+mimalloc = "0.1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
