@@ -47,7 +47,8 @@ calls no cloud service.
    templates that read your entities. [`examples/`](examples/) has both parts for a few energy questions.
 3. **Run the container** on a machine that can read those sentence files (see below).
 4. **Connect it to Home Assistant**: add a Wyoming integration and an assistant (see below).
-5. Optionally, keep a small test set of real questions and run the evaluation tool when you add sentences.
+5. Optionally, keep a small test set of real questions and run it with `--eval` when you add sentences
+   ([evaluation](docs/evaluation.md#reproduce) shows how, also inside the running container).
 
 ## Where to run it
 
@@ -175,7 +176,7 @@ openapi.json        the HTTP contract
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
 tools/parity/       compare the catalog and fuzzy scores with hassil and rapidfuzz (Python)
-docs/               architecture.md and .svg, evaluation.md, rust-port.md, signal-flow.svg
+docs/               architecture.md and .svg, evaluation.md, model-size.md, rust-port.md, signal-flow.svg
 compose.yaml        the container with Docker Compose or Podman Compose
 ```
 
