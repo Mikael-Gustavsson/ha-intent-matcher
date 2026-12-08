@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 
 use crate::catalog::Catalog;
 use crate::encoder::{BertEncoder, model_dir};
-use crate::matcher::{Matcher, PRESETS, Thresholds};
+use crate::matcher::{Current, Matcher, PRESETS, Thresholds};
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -254,19 +254,59 @@ fn main() -> Result<()> {
     );
     let dir = model_dir(&model, &cache_dir)?;
     let encoder = BertEncoder::load(&model, &dir, a.prefix.as_deref().unwrap_or(&prefix))?;
-    let matcher = Arc::new(Matcher::new(catalog, Box::new(encoder), th, Some(&cache_dir))?);
+    let matcher = Matcher::new(catalog, Arc::new(encoder), th, Some(&cache_dir))?;
     if let Some(cases) = cases {
         print!("{}", eval::report(&matcher, &cases, a.details)?);
         return Ok(());
     }
 
+    let current = Arc::new(Current::new(matcher));
+    watch(current.clone(), a.sentences.clone(), cache_dir);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(serve(matcher, a))
+        .block_on(serve(current, a))
 }
 
-async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
+/// How often the sentence files are read to see whether they changed. Reading a few small files is cheap; the
+/// catalog is only expanded and embedded again when their content differs.
+const RELOAD_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Replace the matcher when the sentence files change, in a thread of its own so that embedding a changed catalog
+/// does not hold up requests (they use the old matcher meanwhile). An error is printed once until it changes.
+fn watch(current: Arc<Current>, paths: Vec<PathBuf>, cache_dir: PathBuf) {
+    std::thread::spawn(move || {
+        let mut last_error = String::new();
+        loop {
+            std::thread::sleep(RELOAD_EVERY);
+            match current.reload(&paths, Some(&cache_dir)) {
+                Ok(true) => {
+                    let c = &current.get().catalog;
+                    println!(
+                        "sentences changed: catalog {}: {} sentences, {} intents",
+                        c.sha,
+                        c.rows.len(),
+                        c.intent_slots.len()
+                    );
+                    last_error.clear();
+                }
+                Ok(false) => last_error.clear(),
+                Err(e) => {
+                    let e = format!("{e:#}");
+                    if e != last_error {
+                        eprintln!(
+                            "sentences not reloaded, still using catalog {}: {e}",
+                            current.get().catalog.sha
+                        );
+                        last_error = e;
+                    }
+                }
+            }
+        }
+    });
+}
+
+async fn serve(current: Arc<Current>, a: Args) -> Result<()> {
     let addr = format!(
         "{}:{}",
         a.host.as_deref().unwrap_or("127.0.0.1"),
@@ -276,11 +316,11 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
         .await
         .with_context(|| format!("HTTP on {addr}"))?;
     println!("HTTP on http://{addr}");
-    let http = axum::serve(listener, http::app(matcher.clone()));
+    let http = axum::serve(listener, http::app(current.clone()));
 
     let wyoming = match &a.wyoming {
         Some(uri) => {
-            let mut phrases = wyoming::phrases_for(matcher.catalog.language.as_deref());
+            let mut phrases = wyoming::phrases_for(current.get().catalog.language.as_deref());
             if let Some(t) = a.say_again {
                 phrases.again = t;
             }
@@ -297,7 +337,7 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
             }
             Some(
                 wyoming::Service {
-                    matcher,
+                    matcher: current,
                     phrases,
                     guess_intent: a.guess_intent,
                 }
@@ -375,7 +415,7 @@ mod tests {
     async fn healthcheck_passes_against_the_api() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port().to_string();
-        let app = http::app(Arc::new(crate::matcher::tests::matcher()));
+        let app = http::app(Arc::new(Current::new(crate::matcher::tests::matcher())));
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let a = parse(&["--healthcheck", "--host", "0.0.0.0", "--port", &port], &[]).unwrap();
         tokio::task::spawn_blocking(move || healthcheck(&a))

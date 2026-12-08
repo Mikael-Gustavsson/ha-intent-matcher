@@ -38,6 +38,10 @@ wildcard are left out).
 Size grows with alternatives and optional words; 15 intents with lists and an optional "just now" rule gave
 about 2 000 sentences, embedded in a few seconds on a CPU and cached by a hash of the files.
 
+The service reads the files every 5 seconds. When their content has changed, it builds a new catalog and
+matcher with the same model in a thread of its own and swaps it in; requests meanwhile use the old one. A file
+that does not parse leaves the old catalog in use, with one line in the log until the error changes.
+
 ## Matching
 
 The question and the catalog are normalised (lower case, punctuation removed) and embedded with a bi-encoder.

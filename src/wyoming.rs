@@ -17,7 +17,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::http::MAX_TEXT;
-use crate::matcher::Matcher;
+use crate::matcher::{Current, Matcher};
 
 const URL: &str = "https://github.com/Mikael-Gustavsson/ha-intent-matcher";
 const PROTOCOL_VERSION: &str = "1.12.0";
@@ -172,7 +172,7 @@ pub async fn write_event<W: tokio::io::AsyncWrite + Unpin>(w: &mut W, e: &Event)
 
 #[derive(Clone)]
 pub struct Service {
-    pub matcher: Arc<Matcher>,
+    pub matcher: Arc<Current>,
     pub phrases: Phrases,
     pub guess_intent: Option<String>,
 }
@@ -183,7 +183,7 @@ impl Service {
         let mut r = BufReader::new(r);
         while let Some(event) = read_event(&mut r).await? {
             match event.kind.as_str() {
-                "describe" => write_event(&mut w, &info(&self.matcher)).await?,
+                "describe" => write_event(&mut w, &info(&self.matcher.get())).await?,
                 "transcript" => {
                     let text: String = event
                         .data
@@ -202,7 +202,7 @@ impl Service {
                         .await?;
                         continue;
                     }
-                    let m = self.matcher.clone();
+                    let m = self.matcher.get();
                     let result = tokio::task::spawn_blocking(move || m.match_text(&text)).await??;
                     println!(
                         "wyoming {} {} {:.3}{}",
@@ -310,7 +310,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let svc = Service {
-            matcher: Arc::new(matcher()),
+            matcher: Arc::new(Current::new(matcher())),
             phrases: sv(),
             guess_intent: Some("Guess".into()),
         };

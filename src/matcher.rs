@@ -7,6 +7,7 @@
 //!    guessed), none (ask again). See docs/architecture.md.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use anyhow::Result;
@@ -66,7 +67,7 @@ impl Thresholds {
 
 pub struct Matcher {
     pub catalog: Catalog,
-    pub encoder: Box<dyn Encoder>,
+    pub encoder: Arc<dyn Encoder>,
     pub thresholds: Thresholds,
     pub emb: Vec<Vec<f32>>,
     /// intent -> row indices, in the order intents first appear.
@@ -120,7 +121,7 @@ fn embeddings(catalog: &Catalog, encoder: &dyn Encoder, cache_dir: Option<&Path>
 impl Matcher {
     pub fn new(
         catalog: Catalog,
-        encoder: Box<dyn Encoder>,
+        encoder: Arc<dyn Encoder>,
         thresholds: Thresholds,
         cache_dir: Option<&Path>,
     ) -> Result<Self> {
@@ -230,6 +231,33 @@ impl Matcher {
     }
 }
 
+/// The matcher in use. When the sentence files change, a new matcher replaces it as a whole; a request keeps the
+/// one it started with.
+pub struct Current(RwLock<Arc<Matcher>>);
+
+impl Current {
+    pub fn new(matcher: Matcher) -> Self {
+        Self(RwLock::new(Arc::new(matcher)))
+    }
+
+    pub fn get(&self) -> Arc<Matcher> {
+        self.0.read().unwrap().clone()
+    }
+
+    /// Load the sentence files again if their content changed, with the same model and thresholds. On an error
+    /// (a file being saved, a typo) the current matcher stays. Ok(true) if it was replaced.
+    pub fn reload(&self, paths: &[PathBuf], cache_dir: Option<&Path>) -> Result<bool> {
+        let old = self.get();
+        if Catalog::sha_of(paths)? == old.catalog.sha {
+            return Ok(false);
+        }
+        let catalog = Catalog::load(paths)?;
+        let new = Matcher::new(catalog, old.encoder.clone(), old.thresholds, cache_dir)?;
+        *self.0.write().unwrap() = Arc::new(new);
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -265,7 +293,7 @@ pub mod tests {
     pub fn matcher_with(sure: f64, unsure: f64) -> Matcher {
         Matcher::new(
             example(),
-            Box::new(TrigramEncoder),
+            Arc::new(TrigramEncoder),
             Thresholds {
                 sure,
                 margin: 0.0,
@@ -343,10 +371,45 @@ pub mod tests {
             margin: 0.0,
             unsure: 0.5,
         };
-        let a = Matcher::new(example(), Box::new(TrigramEncoder), th, Some(&dir)).unwrap();
+        let a = Matcher::new(example(), Arc::new(TrigramEncoder), th, Some(&dir)).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-        let b = Matcher::new(example(), Box::new(TrigramEncoder), th, Some(&dir)).unwrap();
+        let b = Matcher::new(example(), Arc::new(TrigramEncoder), th, Some(&dir)).unwrap();
         assert_eq!(a.emb, b.emb);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reload_when_the_files_change() {
+        let dir = std::env::temp_dir().join(format!("him-reload-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.yaml");
+        let write = |intent: &str| {
+            let yaml =
+                format!("language: sv\nintents:\n  {intent}:\n    data:\n      - sentences: [\"tänd lampan\"]\n");
+            std::fs::write(&file, yaml).unwrap();
+        };
+        write("Lampa");
+        let paths = [dir.clone()];
+        let th = Thresholds {
+            sure: 0.9,
+            margin: 0.0,
+            unsure: 0.5,
+        };
+        let m = Matcher::new(Catalog::load(&paths).unwrap(), Arc::new(TrigramEncoder), th, None).unwrap();
+        let current = Current::new(m);
+        assert!(!current.reload(&paths, None).unwrap(), "unchanged files");
+
+        write("Ljus");
+        assert!(current.reload(&paths, None).unwrap());
+        assert_eq!(current.get().match_text("tänd lampan").unwrap()["intent"], "Ljus");
+
+        std::fs::write(&file, "intents: [").unwrap();
+        assert!(current.reload(&paths, None).is_err());
+        assert_eq!(
+            current.get().match_text("tänd lampan").unwrap()["intent"],
+            "Ljus",
+            "the old one stays"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

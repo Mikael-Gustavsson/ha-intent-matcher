@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version may change options or the
 API. Each release's section becomes its GitHub Release notes.
 
+## [Unreleased]
+
+### Added
+- Changed sentence files are picked up without a restart: the files are read every 5 seconds, and a changed
+  catalog is embedded in the background and swapped in. A file with an error is logged and the previous sentences
+  stay in use.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

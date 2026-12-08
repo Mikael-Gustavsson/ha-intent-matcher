@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
 
-use crate::matcher::Matcher;
+use crate::matcher::{Current, Matcher};
 
 pub const OPENAPI: &str = include_str!("../openapi.json");
 pub const MAX_TEXT: usize = 1000;
@@ -22,7 +22,7 @@ fn bad_request(msg: &str) -> Response {
     reply(StatusCode::BAD_REQUEST, json!({"error": msg}))
 }
 
-async fn h_match(State(m): State<Arc<Matcher>>, body: Bytes) -> Response {
+async fn h_match(State(current): State<Arc<Current>>, body: Bytes) -> Response {
     let Ok(body) = serde_json::from_slice::<Value>(&body) else {
         return bad_request("body must be JSON");
     };
@@ -34,6 +34,7 @@ async fn h_match(State(m): State<Arc<Matcher>>, body: Bytes) -> Response {
             ));
         }
     };
+    let m = current.get();
     match tokio::task::spawn_blocking(move || m.match_text(&text)).await {
         Ok(Ok(result)) => reply(StatusCode::OK, result),
         Ok(Err(e)) => reply(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": e.to_string()})),
@@ -52,21 +53,21 @@ pub fn health(m: &Matcher) -> Value {
     })
 }
 
-async fn h_health(State(m): State<Arc<Matcher>>) -> Response {
-    reply(StatusCode::OK, health(&m))
+async fn h_health(State(current): State<Arc<Current>>) -> Response {
+    reply(StatusCode::OK, health(&current.get()))
 }
 
 async fn h_openapi() -> Response {
     ([(header::CONTENT_TYPE, "application/json; charset=utf-8")], OPENAPI).into_response()
 }
 
-pub fn app(matcher: Arc<Matcher>) -> Router {
+pub fn app(current: Arc<Current>) -> Router {
     Router::new()
         .route("/v1/match", post(h_match))
         .route("/v1/health", get(h_health))
         .route("/v1/openapi.json", get(h_openapi))
         .layer(DefaultBodyLimit::max(64 * 1024))
-        .with_state(matcher)
+        .with_state(current)
 }
 
 #[cfg(test)]
@@ -83,7 +84,7 @@ mod tests {
             .method(method)
             .uri(uri)
             .header("content-type", "application/json");
-        let resp = app(Arc::new(matcher()))
+        let resp = app(Arc::new(Current::new(matcher())))
             .oneshot(req.body(Body::from(body.to_string())).unwrap())
             .await
             .unwrap();
