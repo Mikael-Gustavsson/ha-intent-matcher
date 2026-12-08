@@ -56,7 +56,7 @@ The matcher is one statically linked Rust binary in an otherwise empty container
 
 | | |
 |---|---|
-| Memory | about 750 MB while running (the model weights) |
+| Memory | about 600 MiB while running (the model and its tokenizer); about 1 GiB briefly while loading |
 | Disk | 11 MB image, plus about 0.5 GB model, downloaded from Hugging Face on first start |
 | CPU | 10–30 ms per question on a small x86 CPU (2 threads). No GPU needed. Starts in under a second. |
 | Architecture | amd64 and arm64 images. Measured on x86-64; arm64 is smoke-tested in CI, but its speed on a Raspberry Pi has not been measured yet. |
@@ -169,8 +169,8 @@ Every option with a value can also be set as an environment variable: `HIM_` and
 image sets `HIM_HOST=0.0.0.0` and `HIM_CACHE_DIR=/data/cache`, and runs as the unprivileged user 65532.
 
 ```text
-src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, matcher.rs,
-                    http.rs, wyoming.rs, eval.rs
+src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, bert.rs,
+                    matcher.rs, http.rs, wyoming.rs, eval.rs
 openapi.json        the HTTP contract
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
@@ -185,5 +185,6 @@ Releases: set the version in `Cargo.toml` and `openapi.json`, add its section to
 ## License
 
 [MIT](LICENSE) © 2026 Mikael Gustavsson. `src/template.rs` is ported from hassil
-([Apache 2.0](licenses/hassil-Apache-2.0.txt)) and `src/fuzz.rs` follows rapidfuzz (MIT). The model is downloaded
+([Apache 2.0](licenses/hassil-Apache-2.0.txt)), `src/bert.rs` is adapted from candle-transformers
+([Apache 2.0](licenses/candle-Apache-2.0.txt)) and `src/fuzz.rs` follows rapidfuzz (MIT). The model is downloaded
 from Hugging Face under its own licence (multilingual-e5-small: MIT).

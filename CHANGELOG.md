@@ -13,6 +13,12 @@ API. Each release's section becomes its GitHub Release notes.
 - `--healthcheck`, and a `HEALTHCHECK` in the image (the image has no curl).
 
 ### Changed
+- About 190 MiB less memory with multilingual-e5-small (about 580 MiB instead of 770 MiB after start, and a
+  loading peak of about 1.0 GiB instead of 1.2 GiB). The model's word-embedding table is kept as f16, which is
+  lossless for this model: the answers are bit for bit the same. Models whose weights do not fit f16 exactly
+  (such as KB-SBERT) are unchanged. See [docs/model-size.md](docs/model-size.md).
+- The BERT encoder is a copy of candle-transformers' (`src/bert.rs`, Apache-2.0); candle-transformers is no
+  longer a dependency.
 - The image runs as the unprivileged user 65532, and its defaults (`HIM_HOST`, `HIM_CACHE_DIR`) are environment
   variables instead of entrypoint options.
 - A cache directory that cannot be written is no longer fatal once the model is there: the catalog is then embedded

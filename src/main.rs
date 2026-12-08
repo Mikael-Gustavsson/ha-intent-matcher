@@ -1,4 +1,5 @@
 //! ha-intent-matcher --sentences custom_sentences/sv [--model e5-small] [--port 8090] [--wyoming tcp://0.0.0.0:10500]
+mod bert;
 mod catalog;
 mod encoder;
 mod eval;

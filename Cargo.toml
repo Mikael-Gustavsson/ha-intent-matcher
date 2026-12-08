@@ -11,8 +11,9 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 candle-core = "0.11"
 candle-nn = "0.11"
-candle-transformers = "0.11"
+half = "2"                            # f16 word embeddings (already a candle dependency)
 mimalloc = "0.1"                      # musl's malloc is slow
+safetensors = "0.8"                   # reading the f32 weights to convert (already a candle dependency)
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 serde_norway = "0.9"                   # YAML

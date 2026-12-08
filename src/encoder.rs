@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 use candle_core::{DType, Device, Tensor};
-use candle_nn::VarBuilder;
-use candle_transformers::models::bert::{BertModel, Config};
 use serde_json::Value;
 use tokenizers::{PaddingParams, Tokenizer, TruncationParams};
+
+use crate::bert::{self, BertModel, Config};
 
 pub trait Encoder: Send + Sync {
     fn name(&self) -> &str;
@@ -103,9 +103,7 @@ impl BertEncoder {
         if flag("pooling_mode_max_tokens") || flag("pooling_mode_mean_sqrt_len_tokens") {
             bail!("{name}: only mean or CLS pooling is supported");
         }
-        let weights = dir.join("model.safetensors");
-        let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[weights], DType::F32, &Device::Cpu)? };
-        let model = BertModel::load(vb, &config)?;
+        let model = BertModel::load(bert::weights(&dir.join("model.safetensors"))?, &config)?;
         Ok(Self {
             name: name.into(),
             prefix: prefix.into(),
@@ -136,7 +134,7 @@ impl Encoder for BertEncoder {
                 .map(|e| Tensor::new(e.get_attention_mask(), &dev))
                 .collect::<candle_core::Result<Vec<_>>>()?;
             let (ids, mask) = (Tensor::stack(&ids, 0)?, Tensor::stack(&mask, 0)?);
-            let hidden = self.model.forward(&ids, &ids.zeros_like()?, Some(&mask))?; // (batch, tokens, dim)
+            let hidden = self.model.forward(&ids, &ids.zeros_like()?, &mask)?; // (batch, tokens, dim)
             let pooled = if self.cls {
                 hidden.narrow(1, 0, 1)?.squeeze(1)?
             } else {
