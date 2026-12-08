@@ -1,0 +1,43 @@
+name: Wrong or missing match
+description: A question got the wrong answer, a guess, or "please ask another way" when it should not have.
+labels: [match]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A match can only be reproduced with the same sentence files and the same question. Shorten the sentence
+        file to the intents involved if you like, as long as the problem remains.
+  - type: input
+    id: question
+    attributes:
+      label: The question, exactly as the matcher received it
+      description: The transcript from speech-to-text, not what you said. The matcher's log and the Assist debug view show it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected intent and slots, and what you got
+    validations:
+      required: true
+  - type: textarea
+    id: match
+    attributes:
+      label: The matcher's answer
+      description: "Output of: curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{\"text\": \"...\"}'"
+      render: json
+  - type: textarea
+    id: sentences
+    attributes:
+      label: Sentence file(s)
+      description: The custom sentences involved (YAML).
+      render: yaml
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and model
+      description: From the log's first lines or /v1/health, e.g. 0.3.1, intfloat/multilingual-e5-small
+    validations:
+      required: true

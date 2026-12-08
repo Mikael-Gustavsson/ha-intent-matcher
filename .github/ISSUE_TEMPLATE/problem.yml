@@ -1,0 +1,29 @@
+name: Something else is broken
+description: The container does not start, Home Assistant cannot connect, an error in the log.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How you run it
+      description: Your compose file or podman/docker run command, and where it runs (CPU architecture, OS, HA OS or not).
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The container log from the start (docker logs ha-intent-matcher).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+    validations:
+      required: true

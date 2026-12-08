@@ -3,8 +3,8 @@
 [![tests](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: experiment (0.3).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
-> mini PC (no GPU). The API may change before 1.0.
+> **Status: beta (0.3).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
+> mini PC (no GPU). Options and the API may change before 1.0; see the [changelog](CHANGELOG.md).
 
 Home Assistant's local voice assistant only understands a question if every word matches a sentence template. A
 misheard letter or a rephrasing is enough for "Sorry, I couldn't understand that". ha-intent-matcher is a
@@ -59,7 +59,7 @@ The matcher is one statically linked Rust binary in an otherwise empty container
 | Memory | about 750 MB while running (the model weights) |
 | Disk | 11 MB image, plus about 0.5 GB model, downloaded from Hugging Face on first start |
 | CPU | 10–30 ms per question on a small x86 CPU (2 threads). No GPU needed. Starts in under a second. |
-| Architecture | x86-64 tested. arm64 should build (the Rust image and the model code support it) but is untested. |
+| Architecture | amd64 and arm64 images. Measured on x86-64; arm64 is smoke-tested in CI, but its speed on a Raspberry Pi has not been measured yet. |
 
 Version 0.2 was written in Python with PyTorch (1.5 GB image). 0.3 gives the same answers; see
 [rust-port](docs/rust-port.md) for how that was checked.
@@ -73,14 +73,14 @@ It fits well on the same machine as Wyoming Whisper and Piper, if you run those 
 
 ## Set it up
 
-**1. Start the container** with your sentence files mounted read-only:
+**1. Start the container** with your sentence files mounted read-only. With Compose, download
+[`compose.yaml`](compose.yaml), set the path to your sentences, and run `docker compose up -d` (or
+`podman compose up -d`). Or directly:
 
 ```bash
-git clone https://github.com/Mikael-Gustavsson/ha-intent-matcher && cd ha-intent-matcher
-podman build -t ha-intent-matcher .            # or docker build; compiles for a few minutes
-podman run -d --name ha-intent-matcher --restart unless-stopped \
-    -v /path/to/config/custom_sentences/sv:/sentences:ro -v hims-data:/data -p 10500:10500 \
-    ha-intent-matcher --sentences /sentences --wyoming tcp://0.0.0.0:10500 --guess-intent IntentMatcherGuess
+docker run -d --name ha-intent-matcher --restart unless-stopped \
+    -v /path/to/config/custom_sentences/en:/sentences:ro -v hims-data:/data -p 10500:10500 \
+    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.3 --sentences /sentences --wyoming tcp://0.0.0.0:10500
 ```
 
 The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.
@@ -98,8 +98,9 @@ intent_script:
       text: "I understood that as: {{ sentence }}."
 ```
 
-Without `--guess-intent`, unsure matches are answered without the label. Do not set the option before the intent
-exists in Home Assistant, or unsure answers fail.
+Then add `--guess-intent IntentMatcherGuess` to the container's options and restart it. Without the option,
+unsure matches are answered without the label. Do not set it before the intent exists in Home Assistant, or unsure
+answers fail.
 
 **3. Connect Home Assistant:**
 
@@ -143,6 +144,7 @@ Rust (stable) for the service; Python with pyyaml for the evaluation tool, and h
 parity check.
 
 ```bash
+podman build -t ha-intent-matcher .            # the image from source (or docker build); a few minutes
 cargo run --release -- --sentences examples/sentences/sv --wyoming tcp://127.0.0.1:10500
 curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{"text": "laddar bil en"}'
 python tools/eval.py --testset examples/testset.yaml --details
@@ -168,7 +170,11 @@ examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
 tools/              eval.py (evaluation), parity/ (compare with Python), voice-bench/ (phone test page)
 docs/               architecture.md, evaluation.md, rust-port.md, signal-flow.svg
+compose.yaml        the container with Docker Compose or Podman Compose
 ```
+
+Releases: set the version in `Cargo.toml` and `openapi.json`, add its section to `CHANGELOG.md`, and push a
+`v<version>` tag. The release workflow builds and publishes the images and creates the GitHub Release.
 
 ## License
 

@@ -1,0 +1,51 @@
+# Changelog
+
+Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version may change options or the
+API. Each release's section becomes its GitHub Release notes.
+
+## [0.3.1] - 2026-12-08
+
+### Added
+- Prebuilt images for amd64 and arm64: `ghcr.io/mikael-gustavsson/ha-intent-matcher` with the tags `0.3.1`,
+  `0.3` and `latest`. Each architecture is built natively and smoke-tested before publishing.
+- `compose.yaml` for Docker Compose and Podman Compose.
+- This changelog, and issue templates that ask for what is needed to reproduce a wrong match.
+
+### Changed
+- README: install from the prebuilt image; building from source moved to Development. Status is now beta.
+- `tools/parity/compare.py` accepts `tcp://` Wyoming addresses.
+
+## [0.3.0] - 2026-12-08
+
+The service is one statically linked Rust binary in a `FROM scratch` image: 11 MB instead of 1.53 GB, and it
+starts in 0.5 s instead of 7.9 s. Questions take as long as before, and memory use is the same (the model
+weights). The answers are the same as 0.2: see [docs/rust-port.md](docs/rust-port.md) for how that was checked.
+
+0.2 (Python) is retired: the `v0.2.0` tag stays, without further fixes.
+
+### Upgrading from 0.2
+- Same options, ports and HTTP API.
+- The model and embeddings are kept in `/data/cache`; the old `/data/hf` directory and `*.npy` files can be
+  deleted.
+- The evaluation tool is `python tools/eval.py` (needs only pyyaml).
+- Known differences: number ranges expand to digits only; unquoted `yes`/`no`/`on`/`off` in sentence files are
+  text (YAML 1.2); only BERT models; Wyoming only on `tcp://`. `tools/parity/compare.py catalog` checks your own
+  sentence files.
+
+## [0.2.0] - 2026-12-07
+
+### Added
+- Wyoming intent service, so Home Assistant's Assist pipeline can use the matcher as a conversation agent: a sure
+  match is one intent, an unsure one a labelled guess and the intent, otherwise "say it again" or "ask another
+  way".
+- Signal-flow diagram.
+
+## [0.1.0] - 2026-12-07
+
+First version (Python): catalog expansion with hassil, multilingual-e5-small embeddings, fuzzy slot check,
+`sure`/`unsure`/`none` decision, HTTP API, evaluation tool and the voice-bench test page.
+
+[0.3.1]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/releases/tag/v0.1.0
