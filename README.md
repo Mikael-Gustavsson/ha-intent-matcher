@@ -58,7 +58,7 @@ The matcher is one statically linked Rust binary in an otherwise empty container
 | | |
 |---|---|
 | Memory | about 600 MiB while running (the model and its tokenizer); about 1 GiB briefly while loading |
-| Disk | 11 MB image, plus about 0.5 GB model, downloaded from Hugging Face on first start |
+| Disk | 11 MB image, plus about 0.5 GB model, downloaded from Hugging Face on first start (or an image with the model in it) |
 | CPU | 10–30 ms per question on a small x86 CPU (2 threads). No GPU needed. Starts in under a second. |
 | Architecture | amd64 and arm64 images. Measured on x86-64; arm64 is smoke-tested in CI, but its speed on a Raspberry Pi has not been measured yet. |
 
@@ -85,8 +85,10 @@ docker run -d --name ha-intent-matcher --restart unless-stopped \
 ```
 
 The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.
-Without internet access, put the model files (`config.json`, `tokenizer.json`, `model.safetensors` and
-`1_Pooling/config.json` from the Hugging Face repository) in a directory and pass it with `--model /path`.
+Without internet access, use the image with the model in it: the same tags with `-e5-small` appended (such as
+`:0.5-e5-small`, about 0.5 GB). Or fetch the model on a connected machine with `--download --cache-dir DIR` and
+copy `DIR` to the cache directory, or pass a directory with the model files (`config.json`, `tokenizer.json`,
+`model.safetensors` and `1_Pooling/config.json` from the Hugging Face repository) with `--model /path`.
 Restart the container after changing the sentence files.
 
 **2. Add the label intent** to `intent_script` in Home Assistant, in your language. It is spoken before an unsure

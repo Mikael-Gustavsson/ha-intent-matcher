@@ -18,14 +18,22 @@ pub trait Encoder: Send + Sync {
     fn encode(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
 }
 
+/// Where an image with the model in it keeps it (`<id with -- for />`, the same layout as the cache).
+pub const BUILTIN_MODELS: &str = "/models";
+
 const REQUIRED: [&str; 3] = ["config.json", "tokenizer.json", "model.safetensors"];
 const OPTIONAL: [&str; 2] = ["1_Pooling/config.json", "sentence_bert_config.json"];
 
-/// The local directory of a model, downloading the files it needs on first use.
+/// The local directory of a model: a directory given as the model, the image's built-in copy, or the cache,
+/// downloading the files it needs on first use.
 pub fn model_dir(model: &str, cache_dir: &Path) -> Result<PathBuf> {
     let local = PathBuf::from(model);
     if local.join("config.json").is_file() {
         return Ok(local);
+    }
+    let builtin = Path::new(BUILTIN_MODELS).join(model.replace('/', "--"));
+    if builtin.join("config.json").is_file() {
+        return Ok(builtin);
     }
     let dir = cache_dir.join("models").join(model.replace('/', "--"));
     for (file, required) in REQUIRED

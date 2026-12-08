@@ -3,6 +3,14 @@
 Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version may change options or the
 API. Each release's section becomes its GitHub Release notes.
 
+## [Unreleased]
+
+### Added
+- An image with multilingual-e5-small in it, for hosts without internet access: the same tags with `-e5-small`
+  appended (such as `0.5-e5-small`, about 0.5 GB). It starts without downloading anything. The binary looks for a
+  model in `/models` before the cache; build it yourself with `--target with-model`.
+- `--download` fetches the model into the cache directory and exits, to prepare an offline host.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

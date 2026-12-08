@@ -3,6 +3,7 @@
 # 1. Point the sentences volume at Home Assistant's custom sentences for your language (the same files HA reads).
 # 2. In Home Assistant: Settings -> Devices & services -> Add integration -> Wyoming Protocol, this host, port 10500.
 # The first start downloads the model (about 0.5 GB) into the data volume; later starts take under a second.
+# Without internet access, use the tag with -e5-small appended (0.5-e5-small): the model is in the image.
 # Restart the container after changing the sentence files.
 services:
   ha-intent-matcher:
