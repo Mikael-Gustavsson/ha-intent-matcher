@@ -4,8 +4,6 @@ __pycache__/
 # Model downloads and embedding caches
 .cache/
 *.npy
-# Recordings from voice-bench
-recordings/
 /target/
 
 # Local working notes (home-specific; not shared)

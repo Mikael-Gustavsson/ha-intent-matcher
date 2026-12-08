@@ -26,8 +26,8 @@ calls no cloud service.
 * Careful answers when unsure. A probable match is answered with what was understood first ("I understood that
   as: …"). A guessed name or room, or no match at all, asks the user to say it again. It never asks "Did you
   mean …?", because nothing can handle the "yes" that follows.
-* An HTTP API and a phone test page ([`tools/voice-bench`](tools/voice-bench/README.md)) to measure the whole
-  voice chain and compare speech-to-text engines on your own voices.
+* An HTTP API for your own clients, and an evaluation mode (`--eval`) that runs a test set of real questions and
+  shows how each one is answered.
 
 ## What it does not do
 
@@ -140,14 +140,14 @@ Details: [architecture](docs/architecture.md). Measurements: [evaluation](docs/e
 
 ## Development
 
-Rust (stable) for the service; Python with pyyaml for the evaluation tool, and hassil and rapidfuzz for the
-parity check.
+Rust (stable) for the service. Python with hassil and rapidfuzz only for the parity check, which compares the
+catalog and the fuzzy scores with the Python libraries.
 
 ```bash
 podman build -t ha-intent-matcher .            # the image from source (or docker build); a few minutes
 cargo run --release -- --sentences examples/sentences/sv --wyoming tcp://127.0.0.1:10500
 curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{"text": "laddar bil en"}'
-python tools/eval.py --testset examples/testset.yaml --details
+cargo run --release -- --sentences examples/sentences/sv --eval examples/testset.yaml --details
 
 cargo test                                     # fake encoder, no model download
 pip install -r tools/parity/requirements.txt   # compare the catalog with hassil's, for any sentence files
@@ -155,21 +155,22 @@ python tools/parity/compare.py catalog --bin target/release/ha-intent-matcher --
 ```
 
 The HTTP API (`POST /v1/match`, `GET /v1/health`, `GET /v1/openapi.json`) listens on 127.0.0.1:8090 and is
-meant for your own clients and for the evaluation tool. The contract is [`openapi.json`](openapi.json).
+meant for your own clients. The contract is [`openapi.json`](openapi.json).
 
 Options: `--model` (`e5-small` default, `kb-sbert`, another Hugging Face BERT sentence-transformers model with
 `--prefix`, or a local model directory), `--sure`, `--margin`, `--unsure`, `--threads` (default 2; more threads
 make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`,
-`--rephrase`, `--dump-catalog` (print the expanded catalog as JSON).
+`--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--eval FILE` and `--details` (run a test
+set and exit; `-` reads standard input).
 
 ```text
 src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, matcher.rs,
-                    http.rs, wyoming.rs
+                    http.rs, wyoming.rs, eval.rs
 openapi.json        the HTTP contract
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
-tools/              eval.py (evaluation), parity/ (compare with Python), voice-bench/ (phone test page)
-docs/               architecture.md, evaluation.md, rust-port.md, signal-flow.svg
+tools/parity/       compare the catalog and fuzzy scores with hassil and rapidfuzz (Python)
+docs/               architecture.md and .svg, evaluation.md, rust-port.md, signal-flow.svg
 compose.yaml        the container with Docker Compose or Podman Compose
 ```
 

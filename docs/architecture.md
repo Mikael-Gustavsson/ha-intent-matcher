@@ -71,15 +71,15 @@ so Home Assistant receives a sentence whose slot values match what was said.
 | `unsure` | `score ≥ unsure` | plausible, but not safe to act on blindly |
 | `none` | below | nothing in the catalog is close |
 
-Thresholds are per model (presets in `matcher.rs`) and calibrated with `tools/eval.py`, which
+Thresholds are per model (presets in `matcher.rs`) and calibrated with `--eval`, which
 prints the outcome counts and the thresholds with the fewest wrong `sure` answers. With e5-small the margin
 turned out not to add safety on top of the score (see [evaluation](evaluation.md)), so it is 0 by default.
 
 ## Client policy
 
 The matcher classifies; what to do with `unsure` is a product decision. This policy came from testing with a
-household. The Wyoming interface implements it together with Home Assistant (next section). An HTTP client such as
-`tools/voice-bench` implements it itself:
+household. The Wyoming interface implements it together with Home Assistant (next section). An HTTP client
+implements it itself:
 
 1. `sure` → send `canonical` to `/api/conversation/process`.
 2. Otherwise send the **raw text** first, so Home Assistant's built-in sentences (time, timers) still work.

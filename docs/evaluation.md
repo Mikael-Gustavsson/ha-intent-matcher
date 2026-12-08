@@ -1,7 +1,7 @@
 # Evaluation
 
 These are measurements from one Swedish household during development, in December 2026. They show what to expect,
-but they are not a benchmark. Run `tools/eval.py` on your own catalog and test set before trusting
+but they are not a benchmark. Run `--eval` on your own catalog and test set before trusting
 the thresholds.
 
 **Hardware:** Intel N305 mini PC (8 efficiency cores, no GPU). Everything ran in one Proxmox LXC limited to 6 cores,
@@ -53,7 +53,7 @@ What the errors look like:
 ## Model comparison
 
 Both models were run on an earlier version of the household set (61 in-catalog cases, before slot handling was
-added), with thresholds chosen by the grid search in `eval.py`.
+added), with thresholds chosen by the grid search in the evaluation tool.
 
 | Model | Parameters | Top-1 (in catalog) | Sure right | Sure wrong | Median per question |
 |---|---|---|---|---|---|
@@ -90,7 +90,7 @@ the extra threads mostly wait for each other. The catalog is embedded at the fir
 
 ## The rest of the voice chain
 
-These were measured with `tools/voice-bench`: push-to-talk on a phone, streaming 16 kHz PCM, and Swedish
+These were measured with a phone test page (voice-bench, kept outside this repository since 0.4): push-to-talk on a phone, streaming 16 kHz PCM, and Swedish
 KB-Whisper through `wyoming-faster-whisper` with int8 on CPU. "STT after stop" is the time from releasing the
 button until the transcript is ready.
 
@@ -107,9 +107,12 @@ Assistant and Piper (`sv_SE-nst-medium`). Of that time the matcher takes about 3
 ## Reproduce
 
 ```bash
-python tools/eval.py --testset examples/testset.yaml --details              # service on 127.0.0.1:8090
-python tools/eval.py --testset my-testset.yaml --url http://127.0.0.1:8090
+ha-intent-matcher --sentences examples/sentences/sv --eval examples/testset.yaml --details
+docker exec -i ha-intent-matcher /ha-intent-matcher --sentences /sentences --eval - < my-testset.yaml
 ```
+
+The second line runs it inside the running container, with the same model and cache. It loads its own copy of the
+model while it runs (about 0.75 GB more memory).
 
 The tool prints the outcome table, a list of every miss with `--details`, and the threshold combinations with the
 fewest `sure wrong`.

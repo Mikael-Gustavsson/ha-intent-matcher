@@ -1,6 +1,7 @@
 //! ha-intent-matcher --sentences custom_sentences/sv [--model e5-small] [--port 8090] [--wyoming tcp://0.0.0.0:10500]
 mod catalog;
 mod encoder;
+mod eval;
 mod fuzz;
 mod http;
 mod matcher;
@@ -38,6 +39,8 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
   --say-again TEXT     reply when a name or room was guessed (Wyoming)
   --rephrase TEXT      reply when nothing matched (Wyoming)
   --dump-catalog       print the expanded catalog as JSON and exit (no model needed)
+  --eval FILE          run a test set (YAML; - reads standard input), print the outcomes and exit
+  --details            with --eval: one line per question
 ";
 
 #[derive(Default)]
@@ -57,6 +60,8 @@ struct Args {
     say_again: Option<String>,
     rephrase: Option<String>,
     dump_catalog: bool,
+    eval: Option<String>,
+    details: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -69,6 +74,10 @@ fn parse_args() -> Result<Args> {
         }
         if flag == "--dump-catalog" {
             a.dump_catalog = true;
+            continue;
+        }
+        if flag == "--details" {
+            a.details = true;
             continue;
         }
         let (flag, inline) = match flag.split_once('=') {
@@ -95,6 +104,7 @@ fn parse_args() -> Result<Args> {
             "--guess-intent" => a.guess_intent = Some(v),
             "--say-again" => a.say_again = Some(v),
             "--rephrase" => a.rephrase = Some(v),
+            "--eval" => a.eval = Some(v),
             _ => bail!("unknown option {flag} (see --help)"),
         }
     }
@@ -111,6 +121,8 @@ fn main() -> Result<()> {
         println!("{}", serde_json::to_string(&catalog.dump())?);
         return Ok(());
     }
+    // Read the test set before loading the model, so a bad file fails fast.
+    let cases = a.eval.as_deref().map(eval::load).transpose()?;
 
     // candle's CPU kernels and the tokenizer use rayon; one short sentence per request gains nothing from more
     // threads. Measured on an 8-core N305: 2 threads 29 ms, 6 threads 160 ms (Python, same model).
@@ -150,6 +162,10 @@ fn main() -> Result<()> {
     let dir = model_dir(&model, &cache_dir)?;
     let encoder = BertEncoder::load(&model, &dir, a.prefix.as_deref().unwrap_or(&prefix))?;
     let matcher = Arc::new(Matcher::new(catalog, Box::new(encoder), th, Some(&cache_dir))?);
+    if let Some(cases) = cases {
+        print!("{}", eval::report(&matcher, &cases, a.details)?);
+        return Ok(());
+    }
 
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

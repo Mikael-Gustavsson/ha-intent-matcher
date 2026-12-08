@@ -17,7 +17,7 @@ use crate::catalog::{Catalog, norm};
 use crate::encoder::Encoder;
 use crate::fuzz::partial_ratio;
 
-/// Presets: name -> (Hugging Face id, prefix, thresholds). Thresholds are calibrated with tools/eval.py; see
+/// Presets: name -> (Hugging Face id, prefix, thresholds). Thresholds are calibrated with --eval; see
 /// docs/evaluation.md. Any other BERT sentence-transformers model can be given with --model and --prefix.
 pub const PRESETS: [(&str, &str, &str, Thresholds); 2] = [
     (
