@@ -163,7 +163,8 @@ meant for your own clients. The contract is [`openapi.json`](openapi.json).
 Options: `--model` (`e5-small` default, `kb-sbert`, another Hugging Face BERT sentence-transformers model with
 `--prefix`, or a local model directory), `--sure`, `--margin`, `--unsure`, `--threads` (default 2; more threads
 make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`,
-`--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--eval FILE` and `--details` (run a test
+`--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--download` (fetch the model into the cache
+directory and exit), `--eval FILE` and `--details` (run a test
 set and exit; `-` reads standard input), `--healthcheck` (exit 0 if the HTTP API answers; the image uses it as its
 `HEALTHCHECK`).
 
