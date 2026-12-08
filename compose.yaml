@@ -6,7 +6,7 @@
 # Restart the container after changing the sentence files.
 services:
   ha-intent-matcher:
-    image: ghcr.io/mikael-gustavsson/ha-intent-matcher:0.3   # patch releases within 0.3; pin 0.3.x to hold still
+    image: ghcr.io/mikael-gustavsson/ha-intent-matcher:0.4   # patch releases within 0.4; pin 0.4.x to hold still
     container_name: ha-intent-matcher
     restart: unless-stopped
     volumes:
@@ -14,13 +14,14 @@ services:
       - data:/data
     ports:
       - "10500:10500"   # Wyoming, for Home Assistant. No authentication: keep it on a trusted network.
-      # - "127.0.0.1:8090:8090"   # HTTP API, for the evaluation tool on this host
-    command:
-      - --sentences=/sentences
-      - --wyoming=tcp://0.0.0.0:10500
+      # - "127.0.0.1:8090:8090"   # HTTP API, for your own clients on this host
+    environment:
+      # Every option can be set here as HIM_<NAME> (see README, Options).
+      HIM_SENTENCES: /sentences
+      HIM_WYOMING: tcp://0.0.0.0:10500
       # Speaks "I understood that as: ..." before an unsure answer. Add the intent to intent_script first
       # (see README), then uncomment:
-      # - --guess-intent=IntentMatcherGuess
+      # HIM_GUESS_INTENT: IntentMatcherGuess
 
 volumes:
   data:

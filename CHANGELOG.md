@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version may change options or the
 API. Each release's section becomes its GitHub Release notes.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-09
 
 ### Added
 - `--eval FILE` (and `--details`) runs a test set in the binary and prints the outcome counts and the best `sure`
@@ -77,7 +77,7 @@ weights). The answers are the same as 0.2: see [docs/rust-port.md](docs/rust-por
 First version (Python): catalog expansion with hassil, multilingual-e5-small embeddings, fuzzy slot check,
 `sure`/`unsure`/`none` decision, HTTP API, evaluation tool and the voice-bench test page.
 
-[Unreleased]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.1...HEAD
+[0.4.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.1.0...v0.2.0
