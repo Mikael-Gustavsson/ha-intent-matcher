@@ -36,6 +36,8 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
   --host ADDR          HTTP API address (default 127.0.0.1)
   --port N             HTTP API port (default 8090)
   --wyoming URI        also serve Wyoming intents, e.g. tcp://0.0.0.0:10500
+  --zeroconf NAME      announce the Wyoming service on the network (mDNS) for Home Assistant to discover, under
+                       this name; needs host networking in a container
   --guess-intent NAME  intent that speaks 'I understood that as: {sentence}' before an unsure answer (Wyoming)
   --say-again TEXT     reply when a name or room was guessed (Wyoming)
   --rephrase TEXT      reply when nothing matched (Wyoming)
@@ -50,7 +52,7 @@ Options on the command line win over the environment.
 ";
 
 /// Options that take a value and can also come from the environment (HIM_<NAME>).
-const ENV_OPTIONS: [&str; 14] = [
+const ENV_OPTIONS: [&str; 15] = [
     "--sentences",
     "--model",
     "--prefix",
@@ -62,6 +64,7 @@ const ENV_OPTIONS: [&str; 14] = [
     "--host",
     "--port",
     "--wyoming",
+    "--zeroconf",
     "--guess-intent",
     "--say-again",
     "--rephrase",
@@ -80,6 +83,7 @@ struct Args {
     host: Option<String>,
     port: Option<u16>,
     wyoming: Option<String>,
+    zeroconf: Option<String>,
     guess_intent: Option<String>,
     say_again: Option<String>,
     rephrase: Option<String>,
@@ -165,6 +169,7 @@ fn parse_into(a: &mut Args, args: impl IntoIterator<Item = String>) -> Result<()
             "--host" => a.host = Some(v),
             "--port" => a.port = Some(v.parse().with_context(|| format!("--port: {v}"))?),
             "--wyoming" => a.wyoming = Some(v),
+            "--zeroconf" => a.zeroconf = Some(v),
             "--guess-intent" => a.guess_intent = Some(v),
             "--say-again" => a.say_again = Some(v),
             "--rephrase" => a.rephrase = Some(v),
@@ -278,6 +283,10 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
     println!("HTTP on http://{addr}");
     let http = axum::serve(listener, http::app(matcher.clone()));
 
+    if a.zeroconf.is_some() && a.wyoming.is_none() {
+        bail!("--zeroconf announces the Wyoming service: set --wyoming too");
+    }
+    let mut zeroconf = None;
     let wyoming = match &a.wyoming {
         Some(uri) => {
             let mut phrases = wyoming::phrases_for(matcher.catalog.language.as_deref());
@@ -294,6 +303,10 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
             match &a.guess_intent {
                 Some(g) => println!("Wyoming on {uri}, guess intent {g}"),
                 None => println!("Wyoming on {uri}"),
+            }
+            if let Some(name) = &a.zeroconf {
+                zeroconf = Some(wyoming::announce(name, &addr)?);
+                println!("announced as {name} (zeroconf _wyoming._tcp)");
             }
             Some(
                 wyoming::Service {
@@ -317,11 +330,18 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
         tokio::signal::ctrl_c().await?;
         Ok::<_, anyhow::Error>(())
     };
-    tokio::select! {
+    let result = tokio::select! {
         r = http => r.map_err(|e| anyhow!("HTTP: {e}")),
         r = async { match wyoming { Some(w) => w.await, None => std::future::pending().await } } => r,
         r = stop => r,
+    };
+    if let Some(daemon) = zeroconf {
+        // Goodbye packets, so that the service disappears from the network at once.
+        if let Ok(done) = daemon.shutdown() {
+            let _ = done.recv_timeout(std::time::Duration::from_secs(1));
+        }
     }
+    result
 }
 
 #[cfg(test)]

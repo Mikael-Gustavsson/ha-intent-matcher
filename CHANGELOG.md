@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version may change options or the
 API. Each release's section becomes its GitHub Release notes.
 
+## [Unreleased]
+
+### Added
+- `--zeroconf NAME` announces the Wyoming service over mDNS (`_wyoming._tcp`), so Home Assistant finds it under
+  Discovered instead of you entering host and port. Off by default; in a container it needs host networking.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

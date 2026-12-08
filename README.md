@@ -106,7 +106,10 @@ set it before the intent exists in Home Assistant, or unsure answers fail.
 **3. Connect Home Assistant:**
 
 1. **Settings → Devices & services → Add integration → Wyoming Protocol**, with the matcher's host and port 10500.
-   It appears as the conversation agent "ha-intent-matcher".
+   It appears as the conversation agent "ha-intent-matcher". Or let Home Assistant find it: with
+   `--zeroconf ha-intent-matcher` the matcher announces itself on the network (mDNS) and shows up under
+   **Discovered**. That needs host networking (`network_mode: host` in `compose.yaml`), since multicast does not
+   leave a container's own network.
 2. **Settings → Voice assistants**: add an assistant, choose ha-intent-matcher as the conversation agent and turn
    on **Prefer handling commands locally**. Choose any speech-to-text and text-to-speech.
 3. Try it in the Assist dialog in the app (choose the assistant at the top), or connect a voice satellite.
@@ -160,7 +163,8 @@ meant for your own clients. The contract is [`openapi.json`](openapi.json).
 
 Options: `--model` (`e5-small` default, `kb-sbert`, another Hugging Face BERT sentence-transformers model with
 `--prefix`, or a local model directory), `--sure`, `--margin`, `--unsure`, `--threads` (default 2; more threads
-make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`,
+make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--zeroconf NAME` (announce the
+Wyoming service over mDNS for Home Assistant to discover), `--guess-intent`, `--say-again`,
 `--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--eval FILE` and `--details` (run a test
 set and exit; `-` reads standard input), `--healthcheck` (exit 0 if the HTTP API answers; the image uses it as its
 `HEALTHCHECK`).
