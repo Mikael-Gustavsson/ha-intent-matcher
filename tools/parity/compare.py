@@ -159,7 +159,7 @@ def wyoming(address: str, event_type: str, data: dict) -> list:
     """Send one event and read the reply events until the server has nothing more for a moment."""
     import socket
 
-    host, port = address.rsplit(":", 1)
+    host, port = address.removeprefix("tcp://").rsplit(":", 1)
     with socket.create_connection((host, int(port)), timeout=10) as sock:
         body = json.dumps(data).encode()
         sock.sendall(json.dumps({"type": event_type, "data_length": len(body)}).encode() + b"\n" + body)
