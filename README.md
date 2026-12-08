@@ -163,6 +163,9 @@ make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`,
 `--rephrase`, `--dump-catalog` (print the expanded catalog as JSON), `--eval FILE` and `--details` (run a test
 set and exit; `-` reads standard input).
 
+Every option with a value can also be set as an environment variable: `HIM_` and the name in capitals, for example
+`HIM_GUESS_INTENT=IntentMatcherGuess` or `HIM_SENTENCES=/a:/b`. The command line wins over the environment.
+
 ```text
 src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, matcher.rs,
                     http.rs, wyoming.rs, eval.rs

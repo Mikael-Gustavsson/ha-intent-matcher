@@ -41,9 +41,31 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
   --dump-catalog       print the expanded catalog as JSON and exit (no model needed)
   --eval FILE          run a test set (YAML; - reads standard input), print the outcomes and exit
   --details            with --eval: one line per question
+
+Every option with a value except --eval can also be set in the environment: HIM_ and the option's name in capitals,
+with _ for -, e.g. HIM_GUESS_INTENT=IntentMatcherGuess. HIM_SENTENCES takes several paths separated by ':'.
+Options on the command line win over the environment.
 ";
 
-#[derive(Default)]
+/// Options that take a value and can also come from the environment (HIM_<NAME>).
+const ENV_OPTIONS: [&str; 14] = [
+    "--sentences",
+    "--model",
+    "--prefix",
+    "--sure",
+    "--margin",
+    "--unsure",
+    "--cache-dir",
+    "--threads",
+    "--host",
+    "--port",
+    "--wyoming",
+    "--guess-intent",
+    "--say-again",
+    "--rephrase",
+];
+
+#[derive(Debug, Default)]
 struct Args {
     sentences: Vec<PathBuf>,
     model: Option<String>,
@@ -64,9 +86,44 @@ struct Args {
     details: bool,
 }
 
-fn parse_args() -> Result<Args> {
+fn env_name(option: &str) -> String {
+    format!("HIM_{}", option[2..].to_uppercase().replace('-', "_"))
+}
+
+/// The environment's options as command-line arguments.
+fn env_args(env: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut args = Vec::new();
+    for option in ENV_OPTIONS {
+        let Some(v) = env(&env_name(option)) else { continue };
+        if option == "--sentences" {
+            for p in v.split(':').filter(|p| !p.is_empty()) {
+                args.extend([option.to_string(), p.to_string()]);
+            }
+        } else {
+            args.extend([option.to_string(), v]);
+        }
+    }
+    args
+}
+
+/// The options from the environment, then from the command line. Sentences on the command line replace the
+/// environment's instead of adding to them.
+fn parse_args(cli: impl IntoIterator<Item = String>, env: impl Fn(&str) -> Option<String>) -> Result<Args> {
     let mut a = Args::default();
-    let mut it = std::env::args().skip(1);
+    parse_into(&mut a, env_args(env)).context("in the environment (HIM_*)")?;
+    let from_env = std::mem::take(&mut a.sentences);
+    parse_into(&mut a, cli)?;
+    if a.sentences.is_empty() {
+        a.sentences = from_env;
+    }
+    if a.sentences.is_empty() {
+        bail!("--sentences is required (see --help)");
+    }
+    Ok(a)
+}
+
+fn parse_into(a: &mut Args, args: impl IntoIterator<Item = String>) -> Result<()> {
+    let mut it = args.into_iter();
     while let Some(flag) = it.next() {
         if flag == "-h" || flag == "--help" {
             print!("{HELP}");
@@ -108,14 +165,11 @@ fn parse_args() -> Result<Args> {
             _ => bail!("unknown option {flag} (see --help)"),
         }
     }
-    if a.sentences.is_empty() {
-        bail!("--sentences is required (see --help)");
-    }
-    Ok(a)
+    Ok(())
 }
 
 fn main() -> Result<()> {
-    let a = parse_args()?;
+    let a = parse_args(std::env::args().skip(1), |k| std::env::var(k).ok())?;
     let catalog = Catalog::load(&a.sentences)?;
     if a.dump_catalog {
         println!("{}", serde_json::to_string(&catalog.dump())?);
@@ -228,5 +282,49 @@ async fn serve(matcher: Arc<Matcher>, a: Args) -> Result<()> {
         r = http => r.map_err(|e| anyhow!("HTTP: {e}")),
         r = async { match wyoming { Some(w) => w.await, None => std::future::pending().await } } => r,
         r = stop => r,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(cli: &[&str], env: &[(&str, &str)]) -> Result<Args> {
+        let env: Vec<(String, String)> = env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        parse_args(cli.iter().map(|s| s.to_string()), |k| {
+            env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+        })
+    }
+
+    #[test]
+    fn environment_sets_options() {
+        let a = parse(
+            &[],
+            &[
+                ("HIM_SENTENCES", "/a:/b"),
+                ("HIM_GUESS_INTENT", "IntentMatcherGuess"),
+                ("HIM_PORT", "9000"),
+                ("HIM_SURE", "0.9"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(a.sentences, [PathBuf::from("/a"), PathBuf::from("/b")]);
+        assert_eq!(a.guess_intent.as_deref(), Some("IntentMatcherGuess"));
+        assert_eq!((a.port, a.sure), (Some(9000), Some(0.9)));
+    }
+
+    #[test]
+    fn command_line_wins() {
+        let env = [("HIM_SENTENCES", "/env"), ("HIM_HOST", "0.0.0.0")];
+        let a = parse(&["--sentences", "/cli", "--host=127.0.0.1"], &env).unwrap();
+        assert_eq!(a.sentences, [PathBuf::from("/cli")]);
+        assert_eq!(a.host.as_deref(), Some("127.0.0.1"));
+    }
+
+    #[test]
+    fn errors() {
+        assert!(parse(&[], &[]).is_err(), "sentences are required");
+        let e = parse(&[], &[("HIM_SENTENCES", "/s"), ("HIM_PORT", "x")]).unwrap_err();
+        assert!(format!("{e:#}").contains("HIM_"), "{e:#}");
     }
 }

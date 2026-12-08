@@ -9,6 +9,7 @@ API. Each release's section becomes its GitHub Release notes.
 - `--eval FILE` (and `--details`) runs a test set in the binary and prints the outcome counts and the best `sure`
   thresholds, as `tools/eval.py` did, with the same results. No running service and no Python needed; `-` reads the
   test set from standard input, so it also runs inside the container (`docker exec -i ... --eval -`).
+- Options as environment variables: `HIM_` and the option's name, e.g. `HIM_GUESS_INTENT`. The command line wins.
 
 ### Removed
 - `tools/eval.py` (replaced by `--eval`) and the voice-bench test page, which measured one household's voice chain
