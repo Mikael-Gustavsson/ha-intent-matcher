@@ -1,0 +1,17 @@
+# Merged with a.yaml: intent data is concatenated, lists are replaced.
+intents:
+  Perm:
+    data:
+      - sentences:
+          - "(öppna;stäng) (dörren;porten)"
+  Lists:
+    data:
+      - sentences:
+          - "temperaturen i {plats}"
+lists:
+  plats:
+    values:
+      - in: "(köket|köksregionen)"
+        out: kök
+      - in: "badrummet"
+        out: 7

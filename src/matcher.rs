@@ -1,0 +1,348 @@
+//! Matching a free, often misheard, question against the catalog.
+//!
+//! 1. A bi-encoder embeds the catalog once (cached on disk) and the question per request; cosine similarity.
+//! 2. The intent comes from the nearest neighbour; the best sentence per intent gives the margin to the runner-up.
+//! 3. Slot values are checked against the raw text (fuzzy), because embeddings barely separate names and days.
+//! 4. Decision: sure (answer), unsure (answer the most likely reading, or ask again if a required slot is
+//!    guessed), none (ask again). See docs/architecture.md.
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use anyhow::Result;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::catalog::{Catalog, norm};
+use crate::encoder::Encoder;
+use crate::fuzz::partial_ratio;
+
+/// Presets: name -> (Hugging Face id, prefix, thresholds). Thresholds are calibrated with tools/eval.py; see
+/// docs/evaluation.md. Any other BERT sentence-transformers model can be given with --model and --prefix.
+pub const PRESETS: [(&str, &str, &str, Thresholds); 2] = [
+    (
+        "e5-small",
+        "intfloat/multilingual-e5-small",
+        "query: ",
+        Thresholds {
+            sure: 0.91,
+            margin: 0.0,
+            unsure: 0.86,
+        },
+    ),
+    (
+        "kb-sbert",
+        "KBLab/sentence-bert-swedish-cased",
+        "",
+        Thresholds {
+            sure: 0.87,
+            margin: 0.0,
+            unsure: 0.60,
+        },
+    ),
+];
+pub const SLOT_SURE: f64 = 85.0; // fuzzy score for a slot value that is clearly in the text
+pub const SLOT_WEAK: f64 = 55.0; // required slots: weaker hit accepted when it leads the runner-up value ...
+pub const SLOT_LEAD: f64 = 12.0; // ... by at least this much
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Thresholds {
+    pub sure: f64,
+    pub margin: f64,
+    pub unsure: f64,
+}
+
+impl Thresholds {
+    pub fn decide(&self, score: f64, margin: f64) -> &'static str {
+        if score >= self.sure && margin >= self.margin {
+            "sure"
+        } else if score >= self.unsure {
+            "unsure"
+        } else {
+            "none"
+        }
+    }
+}
+
+pub struct Matcher {
+    pub catalog: Catalog,
+    pub encoder: Box<dyn Encoder>,
+    pub thresholds: Thresholds,
+    pub emb: Vec<Vec<f32>>,
+    /// intent -> row indices, in the order intents first appear.
+    by_intent: Vec<(String, Vec<usize>)>,
+}
+
+fn round(x: f64, digits: i32) -> f64 {
+    let f = 10f64.powi(digits);
+    (x * f).round() / f
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// The catalog embeddings, from the cache if this model has embedded these files before.
+fn embeddings(catalog: &Catalog, encoder: &dyn Encoder, cache_dir: Option<&Path>) -> Result<Vec<Vec<f32>>> {
+    let cache: Option<PathBuf> =
+        cache_dir.map(|d| d.join(format!("{}-{}.f32", encoder.name().replace('/', "--"), catalog.sha)));
+    let n = catalog.rows.len();
+    if let Some(path) = &cache
+        && let Ok(bytes) = std::fs::read(path)
+        && n > 0
+        && !bytes.is_empty()
+        && bytes.len() % (4 * n) == 0
+    {
+        let floats: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        return Ok(floats.chunks(floats.len() / n).map(<[f32]>::to_vec).collect());
+    }
+    let texts: Vec<String> = catalog.rows.iter().map(|r| norm(&r.text)).collect();
+    let emb = encoder.encode(&texts)?;
+    if let Some(path) = &cache {
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        let bytes: Vec<u8> = emb.iter().flatten().flat_map(|f| f.to_le_bytes()).collect();
+        let tmp = path.with_extension("part");
+        std::fs::write(&tmp, bytes)?;
+        std::fs::rename(&tmp, path)?;
+    }
+    Ok(emb)
+}
+
+impl Matcher {
+    pub fn new(
+        catalog: Catalog,
+        encoder: Box<dyn Encoder>,
+        thresholds: Thresholds,
+        cache_dir: Option<&Path>,
+    ) -> Result<Self> {
+        let emb = embeddings(&catalog, encoder.as_ref(), cache_dir)?;
+        let mut by_intent: Vec<(String, Vec<usize>)> = vec![];
+        for (i, r) in catalog.rows.iter().enumerate() {
+            match by_intent.iter_mut().find(|(name, _)| *name == r.intent) {
+                Some((_, idx)) => idx.push(i),
+                None => by_intent.push((r.intent.clone(), vec![i])),
+            }
+        }
+        Ok(Self {
+            catalog,
+            encoder,
+            thresholds,
+            emb,
+            by_intent,
+        })
+    }
+
+    /// Slot values visible in the raw text, and the names of those found with a clear hit.
+    ///
+    /// A clear hit is fuzzy >= SLOT_SURE. For required slots (names, rooms) a weaker hit that clearly leads the
+    /// runner-up value is also used, but it does not count as clear. Optional slots (a day) need a clear hit, so
+    /// they are not added by chance.
+    pub fn slots_in(&self, text: &str, intent: &str) -> (Map<String, Value>, BTreeSet<String>) {
+        let (mut found, mut clear, t) = (Map::new(), BTreeSet::new(), norm(text));
+        let empty = BTreeSet::new();
+        let required = self.catalog.required.get(intent).unwrap_or(&empty);
+        for name in self.catalog.intent_slots.get(intent).unwrap_or(&empty) {
+            let mut per: Vec<(Value, f64)> = vec![];
+            for (surface, value) in self.catalog.surface.get(name).into_iter().flatten() {
+                let s = partial_ratio(surface, &t);
+                match per.iter_mut().find(|(v, _)| v == value) {
+                    Some(entry) => entry.1 = entry.1.max(s),
+                    None => per.push((value.clone(), s)),
+                }
+            }
+            per.sort_by(|a, b| b.1.total_cmp(&a.1)); // stable: ties keep first-seen order
+            let Some((v1, s1)) = per.first().cloned() else {
+                continue;
+            };
+            let s2 = per.get(1).map_or(0.0, |p| p.1);
+            if s1 >= SLOT_SURE || (required.contains(name) && s1 >= SLOT_WEAK && s1 - s2 >= SLOT_LEAD) {
+                found.insert(name.clone(), v1);
+            }
+            if s1 >= SLOT_SURE {
+                clear.insert(name.clone());
+            }
+        }
+        (found, clear)
+    }
+
+    pub fn match_text(&self, text: &str) -> Result<Value> {
+        let t0 = Instant::now();
+        let rows = &self.catalog.rows;
+        let q = self.encoder.encode(&[norm(text)])?.remove(0);
+        let sims: Vec<f32> = self.emb.iter().map(|e| dot(e, &q)).collect();
+        // Best sentence per intent, then intents by that score (stable).
+        let mut ranked: Vec<(&str, f64, usize)> = self
+            .by_intent
+            .iter()
+            .map(|(intent, idx)| {
+                let j = idx
+                    .iter()
+                    .copied()
+                    .fold(idx[0], |b, i| if sims[i] > sims[b] { i } else { b });
+                (intent.as_str(), sims[j] as f64, j)
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let (intent, score, idx) = ranked[0];
+        let margin = if ranked.len() > 1 { score - ranked[1].1 } else { score };
+
+        let (found, clear) = self.slots_in(text, intent);
+        let mut slots = rows[idx].slots.clone();
+        slots.extend(found);
+        // A required slot value (a name, a room) that is not clearly in the text is a guess: never "sure".
+        let slot_unsure = self
+            .catalog
+            .required
+            .get(intent)
+            .is_some_and(|r| r.iter().any(|n| !clear.contains(n)));
+        let canonical = (0..rows.len())
+            .filter(|&i| rows[i].intent == intent && rows[i].slots == slots)
+            .fold(None, |best: Option<usize>, i| match best {
+                Some(b) if sims[i] <= sims[b] => Some(b),
+                _ => Some(i),
+            })
+            .unwrap_or(idx);
+
+        let mut decision = self.thresholds.decide(score, margin);
+        if slot_unsure && decision == "sure" {
+            decision = "unsure";
+        }
+        let alternatives: Vec<Value> = ranked[1..ranked.len().min(4)]
+            .iter()
+            .map(|&(it, s, i)| json!({"intent": it, "score": round(s, 3), "text": rows[i].text}))
+            .collect();
+        Ok(json!({
+            "intent": intent, "slots": slots, "canonical": rows[canonical].text,
+            "score": round(score, 3), "margin": round(margin, 3),
+            "decision": decision, "slot_unsure": slot_unsure,
+            "alternatives": alternatives,
+            "ms": round(t0.elapsed().as_secs_f64() * 1000.0, 1),
+        }))
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use crate::catalog::tests::example;
+
+    /// Character trigrams hashed into 512 dimensions: similar spelling gives similar vectors.
+    pub struct TrigramEncoder;
+
+    impl Encoder for TrigramEncoder {
+        fn name(&self) -> &str {
+            "fake/trigram"
+        }
+
+        fn encode(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+            Ok(texts
+                .iter()
+                .map(|t| {
+                    let mut v = vec![0f32; 512];
+                    let t = format!("  {t} ");
+                    let bytes = t.as_bytes();
+                    let chars: Vec<(usize, char)> = t.char_indices().collect();
+                    for w in chars.windows(3) {
+                        let end = w[2].0 + w[2].1.len_utf8();
+                        v[(crc32fast::hash(&bytes[w[0].0..end]) % 512) as usize] += 1.0;
+                    }
+                    let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-9);
+                    v.iter().map(|x| x / n).collect()
+                })
+                .collect())
+        }
+    }
+
+    pub fn matcher_with(sure: f64, unsure: f64) -> Matcher {
+        Matcher::new(
+            example(),
+            Box::new(TrigramEncoder),
+            Thresholds {
+                sure,
+                margin: 0.0,
+                unsure,
+            },
+            None,
+        )
+        .unwrap()
+    }
+
+    pub fn matcher() -> Matcher {
+        matcher_with(0.95, 0.5)
+    }
+
+    #[test]
+    fn exact_sentence_is_sure() {
+        let m = matcher().match_text("vad kostar elen just nu").unwrap();
+        assert_eq!(
+            (m["intent"].as_str(), m["decision"].as_str()),
+            (Some("ElprisNu"), Some("sure"))
+        );
+    }
+
+    #[test]
+    fn slot_from_text_wins_and_canonical_has_it() {
+        let m = matcher().match_text("hur mycket drar elementet i gästrummet").unwrap();
+        assert_eq!(m["slots"], json!({"rum": "gastrum"}));
+        assert!(m["canonical"].as_str().unwrap().contains("gästrummet"));
+        assert_eq!(m["slot_unsure"], false);
+    }
+
+    #[test]
+    fn optional_slot_needs_a_clear_hit() {
+        let m = matcher();
+        let r = m.match_text("när är elen billigast").unwrap();
+        assert_eq!(r["slots"]["extrem"], "min");
+        assert!(
+            !m.slots_in("när är elen billigast", "ElprisExtrem")
+                .0
+                .contains_key("dag")
+        );
+    }
+
+    #[test]
+    fn guessed_required_slot_is_never_sure() {
+        let m = matcher_with(0.0, 0.0).match_text("går elementet i köket").unwrap();
+        assert_eq!(m["intent"], "Element");
+        assert_eq!(m["slot_unsure"], true);
+        assert_eq!(m["decision"], "unsure");
+    }
+
+    #[test]
+    fn unrelated_text_is_none() {
+        assert_eq!(matcher().match_text("xq zv wk").unwrap()["decision"], "none");
+    }
+
+    #[test]
+    fn thresholds() {
+        let t = Thresholds {
+            sure: 0.9,
+            margin: 0.05,
+            unsure: 0.8,
+        };
+        assert_eq!(t.decide(0.95, 0.10), "sure");
+        assert_eq!(t.decide(0.95, 0.01), "unsure");
+        assert_eq!(t.decide(0.85, 0.10), "unsure");
+        assert_eq!(t.decide(0.70, 0.10), "none");
+    }
+
+    #[test]
+    fn cache() {
+        let dir = std::env::temp_dir().join(format!("him-cache-{}", std::process::id()));
+        let th = Thresholds {
+            sure: 0.9,
+            margin: 0.0,
+            unsure: 0.5,
+        };
+        let a = Matcher::new(example(), Box::new(TrigramEncoder), th, Some(&dir)).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let b = Matcher::new(example(), Box::new(TrigramEncoder), th, Some(&dir)).unwrap();
+        assert_eq!(a.emb, b.emb);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

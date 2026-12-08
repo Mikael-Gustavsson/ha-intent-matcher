@@ -1,0 +1,33 @@
+[package]
+name = "ha-intent-matcher"
+version = "0.3.0"
+edition = "2024"
+description = "Local, tolerant intent matching for Home Assistant custom sentences"
+license = "MIT"
+repository = "https://github.com/Mikael-Gustavsson/ha-intent-matcher"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+mimalloc = "0.1"                      # musl's malloc is slow
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde_norway = "0.9"                   # YAML
+sha2 = "0.10"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }  # no C/C++ regex
+tokio = { version = "1", features = ["rt", "net", "io-util", "macros", "signal"] }
+unicode-normalization = "0.1"
+ureq = "3"                            # model download: rustls with bundled roots (the image has no CA store)
+
+[dev-dependencies]
+crc32fast = "1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

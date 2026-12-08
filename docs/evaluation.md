@@ -1,7 +1,7 @@
 # Evaluation
 
 These are measurements from one Swedish household during development, in December 2026. They show what to expect,
-but they are not a benchmark. Run `python -m ha_intent_matcher.eval` on your own catalog and test set before trusting
+but they are not a benchmark. Run `tools/eval.py` on your own catalog and test set before trusting
 the thresholds.
 
 **Hardware:** Intel N305 mini PC (8 efficiency cores, no GPU). Everything ran in one Proxmox LXC limited to 6 cores,
@@ -81,6 +81,9 @@ Per question, measured inside the service (`ms` in the response), household cata
 | 4 | 79 ms |
 | 6 (PyTorch default here) | 160 ms |
 
+These were measured with the Python implementation (0.2, PyTorch). The Rust implementation (0.3) gives the same
+scores and was as fast or faster per question in the comparison in [rust-port](rust-port.md).
+
 A single short sentence gains nothing from more threads. With other CPU work running beside it (here Whisper),
 the extra threads mostly wait for each other. The catalog is embedded at the first start (a few seconds for
 2 000 sentences) and then loaded from the cache.
@@ -104,8 +107,8 @@ Assistant and Piper (`sv_SE-nst-medium`). Of that time the matcher takes about 3
 ## Reproduce
 
 ```bash
-python -m ha_intent_matcher.eval --testset examples/testset.yaml --details        # loads the model in-process
-python -m ha_intent_matcher.eval --testset my-testset.yaml --url http://127.0.0.1:8090
+python tools/eval.py --testset examples/testset.yaml --details              # service on 127.0.0.1:8090
+python tools/eval.py --testset my-testset.yaml --url http://127.0.0.1:8090
 ```
 
 The tool prints the outcome table, a list of every miss with `--details`, and the threshold combinations with the

@@ -1,0 +1,5 @@
+# The Python reference the Rust catalog and slot scoring are compared with. Pinned so CI is reproducible; when
+# Home Assistant moves to a newer hassil, raise the pin and see whether the catalog still matches.
+hassil==3.13.1
+rapidfuzz==3.14.7
+pyyaml>=6

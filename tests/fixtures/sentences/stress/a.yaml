@@ -1,0 +1,101 @@
+# Template features for the parity check against hassil (tools/parity). Not a realistic household.
+language: sv
+intents:
+  Perm:
+    data:
+      - sentences:
+          - "(tänd;släck) lampan"
+          - "[snälla] (visa;ge mig;berätta) [nu]"
+          - "{rum};(är det varmt|hur varmt är det)"
+  Nested:
+    data:
+      - sentences:
+          - "hur [mycket [el]] drar ((huset|vi)|[hela] (stugan|villan)) [<nu>]"
+          - "[(a|b)] [c [d [e]]] f"
+          - "vad är  klockan   (nu|  just nu )"
+  Rules:
+    data:
+      - sentences:
+          - "<fråga> om <sak>"
+          - "<lokal> <nu>"
+        expansion_rules:
+          lokal: "(här|där) [borta]"
+          sak: "(vädret|elen) [i {rum}]"
+  Lists:
+    data:
+      - sentences:
+          - "är {rum} varmt"
+          - "{rum:plats} [i] {tid}"
+          - "pris {extrem} {tid}"
+          - "spela {låt}"
+          - "{@fångst} till {rum}"
+          - "ställ in {procent} procent"
+  Fixed:
+    data:
+      - sentences:
+          - "aktivera nattläget"
+          - "är {rum} på"
+        slots:
+          läge: natt
+          rum: inget
+  Context:
+    data:
+      - sentences:
+          - "är det varmt här"
+          - "hur varmt är det i {rum}"
+        requires_context:
+          area:
+            slot: true
+  Escape:
+    data:
+      - sentences:
+          - 'vad betyder \(paus\)'
+          - 'ja\|nej'
+  Duplicate:
+    data:
+      - sentences:
+          - "tänd lampan"
+          - "Är Kontoret varmt?"
+expansion_rules:
+  nu: "[just] nu"
+  fråga: "(berätta|säg något)"
+lists:
+  rum:
+    values:
+      - in: "(kontoret|kontor)"
+        out: kontor
+      - in: gästrummet
+        out: gastrum
+      - in: "[stora] (salen|vardagsrummet)"
+        out: sal
+      - "Hallen."
+      - "A.C. rummet"
+      - in: källaren
+  tid:
+    values:
+      - in: "i (dag|morgon)"
+        out: dag
+      - in: "{rum} i kväll"
+        out: kvall
+      - in: "nu"
+        out: 0
+  extrem:
+    values:
+      - in: "(billigast|lägst)"
+        out: min
+      - in: "(dyrast|högst)"
+        out: max
+      - in: "billigast"
+        out: annat
+  låt:
+    wildcard: true
+  fångst:
+    values:
+      - "musiken"
+      - "ljudet"
+  procent:
+    range:
+      from: 0
+      to: 100
+      step: 25
+      words: false

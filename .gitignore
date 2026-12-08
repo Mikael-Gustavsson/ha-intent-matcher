@@ -6,3 +6,4 @@ __pycache__/
 *.npy
 # Recordings from voice-bench
 recordings/
+/target/

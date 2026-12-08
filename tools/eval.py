@@ -1,6 +1,8 @@
 """Evaluate a running service against a labelled test set, and search thresholds.
 
-  python -m ha_intent_matcher.eval --testset examples/testset.yaml [--url http://127.0.0.1:8090] [--details]
+  python tools/eval.py --testset examples/testset.yaml [--url http://127.0.0.1:8090] [--details]
+
+Needs only pyyaml (Debian: python3-yaml).
 
 Test set: a YAML list of {text, intent, slots?}; intent null means outside the catalog. Outcomes, following the
 recommended client policy (docs/architecture.md):

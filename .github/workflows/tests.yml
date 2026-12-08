@@ -1,4 +1,4 @@
-# Unit and HTTP tests with a fake encoder: no model download, no torch.
+# Unit, HTTP and Wyoming tests with a fake encoder (no model download), then the catalog compared with hassil's.
 name: tests
 on: [push, pull_request]
 jobs:
@@ -6,8 +6,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --locked
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: python -m pip install --quiet -r tests/requirements-dev.txt
-      - run: python -m unittest discover -s tests -t tests -v
+      - run: python -m pip install --quiet -r tools/parity/requirements.txt
+      - name: Catalog parity with hassil
+        run: |
+          for d in examples/sentences/sv tests/fixtures/sentences/stress; do
+            python tools/parity/compare.py catalog --bin target/debug/ha-intent-matcher --sentences "$d"
+          done

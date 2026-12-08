@@ -3,7 +3,7 @@
 [![tests](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: experiment (0.2).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
+> **Status: experiment (0.3).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
 > mini PC (no GPU). The API may change before 1.0.
 
 Home Assistant's local voice assistant only understands a question if every word matches a sentence template. A
@@ -51,14 +51,18 @@ calls no cloud service.
 
 ## Where to run it
 
-The matcher is a container: Python, PyTorch for the CPU and a 118 M-parameter model.
+The matcher is one statically linked Rust binary in an otherwise empty container image (`FROM scratch`), plus a
+118 M-parameter model.
 
 | | |
 |---|---|
-| Memory | about 750 MB while running |
-| Disk | 1.6 GB image, plus about 0.5 GB model, downloaded from Hugging Face on first start |
-| CPU | about 30 ms per question on an Intel N305 (2 threads). No GPU needed. |
-| Architecture | x86-64 tested. arm64 should build (PyTorch has CPU wheels) but is untested. |
+| Memory | about 750 MB while running (the model weights) |
+| Disk | 11 MB image, plus about 0.5 GB model, downloaded from Hugging Face on first start |
+| CPU | 10–30 ms per question on a small x86 CPU (2 threads). No GPU needed. Starts in under a second. |
+| Architecture | x86-64 tested. arm64 should build (the Rust image and the model code support it) but is untested. |
+
+Version 0.2 was written in Python with PyTorch (1.5 GB image). 0.3 gives the same answers; see
+[rust-port](docs/rust-port.md) for how that was checked.
 
 | Where | |
 |---|---|
@@ -73,13 +77,15 @@ It fits well on the same machine as Wyoming Whisper and Piper, if you run those 
 
 ```bash
 git clone https://github.com/Mikael-Gustavsson/ha-intent-matcher && cd ha-intent-matcher
-podman build -t ha-intent-matcher .            # or docker build
+podman build -t ha-intent-matcher .            # or docker build; compiles for a few minutes
 podman run -d --name ha-intent-matcher --restart unless-stopped \
     -v /path/to/config/custom_sentences/sv:/sentences:ro -v hims-data:/data -p 10500:10500 \
     ha-intent-matcher --sentences /sentences --wyoming tcp://0.0.0.0:10500 --guess-intent IntentMatcherGuess
 ```
 
 The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.
+Without internet access, put the model files (`config.json`, `tokenizer.json`, `model.safetensors` and
+`1_Pooling/config.json` from the Hugging Face repository) in a directory and pass it with `--model /path`.
 Restart the container after changing the sentence files.
 
 **2. Add the label intent** to `intent_script` in Home Assistant, in your language. It is spoken before an unsure
@@ -119,9 +125,9 @@ what runs, but keep it on a trusted network.
 
 ## How it works
 
-1. **Catalog.** The sentence files are expanded with [hassil](https://github.com/OHF-Voice/hassil), the same
-   library Home Assistant uses, into every sentence they can express (about 2 000 for 15 intents). Each sentence is
-   labelled with its intent and slot values.
+1. **Catalog.** The sentence files are expanded into every sentence they can express (about 2 000 for 15
+   intents), each labelled with its intent and slot values. The expansion is a port of
+   [hassil](https://github.com/OHF-Voice/hassil), the library Home Assistant uses, and gives the same catalog.
 2. **Embedding.** A multilingual sentence model (multilingual-e5-small) embeds the catalog once and each
    question when it arrives. The nearest sentence gives the intent and a similarity score.
 3. **Slots.** Embeddings barely tell names, rooms and days apart, so slot values are read from the question's
@@ -133,34 +139,39 @@ Details: [architecture](docs/architecture.md). Measurements: [evaluation](docs/e
 
 ## Development
 
-```bash
-python -m venv .venv && . .venv/bin/activate
-pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install -r requirements.txt
-python -m ha_intent_matcher --sentences examples/sentences/sv --wyoming tcp://127.0.0.1:10500
-curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{"text": "laddar bil en"}'
-python -m ha_intent_matcher.eval --testset examples/testset.yaml --details
+Rust (stable) for the service; Python with pyyaml for the evaluation tool, and hassil and rapidfuzz for the
+parity check.
 
-pip install -r tests/requirements-dev.txt && python -m unittest discover -s tests -t tests
+```bash
+cargo run --release -- --sentences examples/sentences/sv --wyoming tcp://127.0.0.1:10500
+curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{"text": "laddar bil en"}'
+python tools/eval.py --testset examples/testset.yaml --details
+
+cargo test                                     # fake encoder, no model download
+pip install -r tools/parity/requirements.txt   # compare the catalog with hassil's, for any sentence files
+python tools/parity/compare.py catalog --bin target/release/ha-intent-matcher --sentences examples/sentences/sv
 ```
 
 The HTTP API (`POST /v1/match`, `GET /v1/health`, `GET /v1/openapi.json`) listens on 127.0.0.1:8090 and is
-meant for your own clients and for the evaluation tool. The contract is
-[`ha_intent_matcher/openapi.json`](ha_intent_matcher/openapi.json).
+meant for your own clients and for the evaluation tool. The contract is [`openapi.json`](openapi.json).
 
-Options: `--model` (`e5-small` default, `kb-sbert`, or any sentence-transformers model with `--prefix`), `--sure`,
-`--margin`, `--unsure`, `--threads` (default 2; more threads make one short sentence slower), `--cache-dir`,
-`--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`, `--rephrase`.
+Options: `--model` (`e5-small` default, `kb-sbert`, another Hugging Face BERT sentence-transformers model with
+`--prefix`, or a local model directory), `--sure`, `--margin`, `--unsure`, `--threads` (default 2; more threads
+make one short sentence slower), `--cache-dir`, `--host`, `--port`, `--wyoming`, `--guess-intent`, `--say-again`,
+`--rephrase`, `--dump-catalog` (print the expanded catalog as JSON).
 
 ```text
-ha_intent_matcher/  catalog.py, matcher.py, server.py (HTTP), wyoming_server.py, eval.py, openapi.json
+src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, matcher.rs,
+                    http.rs, wyoming.rs
+openapi.json        the HTTP contract
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
-tools/voice-bench/  phone test page for the whole voice chain
-docs/               architecture.md, evaluation.md, signal-flow.svg
-tests/              unit, HTTP and Wyoming tests with a fake encoder (no model)
+tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
+tools/              eval.py (evaluation), parity/ (compare with Python), voice-bench/ (phone test page)
+docs/               architecture.md, evaluation.md, rust-port.md, signal-flow.svg
 ```
 
 ## License
 
-[MIT](LICENSE) © 2026 Mikael Gustavsson. The model is downloaded from Hugging Face under its own licence
-(multilingual-e5-small: MIT).
+[MIT](LICENSE) © 2026 Mikael Gustavsson. `src/template.rs` is ported from hassil
+([Apache 2.0](licenses/hassil-Apache-2.0.txt)) and `src/fuzz.rs` follows rapidfuzz (MIT). The model is downloaded
+from Hugging Face under its own licence (multilingual-e5-small: MIT).

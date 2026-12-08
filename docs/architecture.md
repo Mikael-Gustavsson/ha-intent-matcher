@@ -3,15 +3,15 @@
 ```text
  custom_sentences/<lang>/*.yaml  ──(same files as Home Assistant)──┐
                                                                    ▼
- catalog.py   merge files → hassil.sample → every sentence → hassil.recognize → (text, intent, slots)
+ catalog.rs   merge files → template.rs (hassil's expansion) → every sentence with (intent, slots)
               slot surface forms per value; required slots per intent (present in all its sentences)
                                                                    │
- matcher.py   encoder.encode(catalog) once → cache <model>-<catalog sha>.npy
-              per request: encode(question) · catalog → best sentence per intent → score, margin
-              slot check on the raw text (rapidfuzz) → canonical sentence → decision
+ matcher.rs   encoder.rs embeds the catalog once → cache <model>-<catalog sha>.f32
+              per request: embed(question) · catalog → best sentence per intent → score, margin
+              slot check on the raw text (fuzz.rs, rapidfuzz's partial_ratio) → canonical sentence → decision
                                                                    │
- server.py    POST /v1/match · GET /v1/health · GET /v1/openapi.json  (aiohttp, loopback by default)
- wyoming_server.py   describe → info · transcript → intent(s) or not-recognized  (optional, --wyoming)
+ http.rs      POST /v1/match · GET /v1/health · GET /v1/openapi.json  (loopback by default)
+ wyoming.rs   describe → info · transcript → intent(s) or not-recognized  (optional, --wyoming)
 ```
 
 The whole voice chain with Home Assistant as the client: [signal-flow.svg](signal-flow.svg).
@@ -19,10 +19,17 @@ The whole voice chain with Home Assistant as the client: [signal-flow.svg](signa
 ## Catalog
 
 Home Assistant merges every file under `custom_sentences/<language>/`; the catalog does the same (intent data
-lists are concatenated; lists and expansion rules are merged). `hassil.sample.sample_intents` expands each
-template into all its sentences, and `hassil.recognize` labels each sentence with intent and slot values.
-Because the labels come from hassil itself, every catalog sentence is one Home Assistant recognises, which is
-what makes the canonical sentence safe to send.
+lists are concatenated; lists and expansion rules are merged). Each template is expanded into all its
+sentences, and each sentence is labelled with its intent and slot values.
+
+The expansion is a port of [hassil](https://github.com/OHF-Voice/hassil) 3.13, the library Home Assistant uses:
+the same template syntax, the same sentences in the same order. The labels are the ones hassil's recogniser gives
+the sentence: the first reading in the order hassil tries templates and list values, plus the block's fixed
+`slots`. So every catalog sentence is one Home Assistant recognises, which is what makes the canonical sentence
+safe to send. [`tools/parity`](../tools/parity/compare.py) compares the catalog with hassil's for any sentence
+files, and CI runs it on the examples and on a file with every template feature. Not ported: number ranges
+spelled out in words (ranges give digits only, with a warning), and wildcard lists (as before, sentences with a
+wildcard are left out).
 
 Size grows with alternatives and optional words; 15 intents with lists and an optional "just now" rule gave
 about 2 000 sentences, embedded in a few seconds on a CPU and cached by a hash of the files.
@@ -44,8 +51,8 @@ Embeddings place "är elementet i kontoret på" and "är elementet i gästrummet
 and "i dag" close to "i morgon". So the nearest neighbour decides the intent, and slot values are read from the
 raw text:
 
-* For each slot of the chosen intent, each value gets the best `rapidfuzz.partial_ratio` of its surface forms
-  (from the catalog) against the text.
+* For each slot of the chosen intent, each value gets the best `partial_ratio` of its surface forms (from the
+  catalog) against the text. `fuzz.rs` follows rapidfuzz exactly; a test compares it with rapidfuzz's scores.
 * **Clear hit**: ≥ 85. Used, and counts as clear.
 * **Required slots** (in every sentence of the intent, e.g. a room or "cheapest/most expensive"): a weaker hit
   (≥ 55) that leads the runner-up value by ≥ 12 is used, but does not count as clear.
@@ -64,7 +71,7 @@ so Home Assistant receives a sentence whose slot values match what was said.
 | `unsure` | `score ≥ unsure` | plausible, but not safe to act on blindly |
 | `none` | below | nothing in the catalog is close |
 
-Thresholds are per model (presets in `matcher.py`) and calibrated with `python -m ha_intent_matcher.eval`, which
+Thresholds are per model (presets in `matcher.rs`) and calibrated with `tools/eval.py`, which
 prints the outcome counts and the thresholds with the fewest wrong `sure` answers. With e5-small the margin
 turned out not to add safety on top of the score (see [evaluation](evaluation.md)), so it is 0 by default.
 
@@ -106,8 +113,8 @@ Home Assistant runs the intent) and *handle* (text in, finished reply out). The 
 A *handle* service could compose the label itself, but it would have to call Home Assistant's conversation API to
 get the answer, with a token and a round trip back. Two intents keep the matcher a pure classifier.
 
-Each request opens a new TCP connection. Matching runs on the event loop (about 30 ms), which is fine for a
-household with one or a few satellites.
+Each request opens a new TCP connection. Matching runs on a blocking thread beside the event loop (10–30 ms),
+which is fine for a household with one or a few satellites.
 
 ## Security and privacy
 
@@ -115,4 +122,6 @@ household with one or a few satellites.
   Home Assistant, so bind it on a trusted network. It only returns intent names and slot values; Home Assistant
   decides what runs.
 * Reads only the sentence files. Stores the embedding cache and the model download, never request text.
-* No cloud service at run time; the model is downloaded once from Hugging Face.
+* No cloud service at run time; the model is downloaded once from Hugging Face, or given as a local directory with
+  `--model /path` for a machine without internet access.
+* The image holds one statically linked binary and nothing else: no shell, no package manager, no interpreter.
