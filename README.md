@@ -67,7 +67,7 @@ Version 0.2 was written in Python with PyTorch (1.5 GB image). 0.3 gives the sam
 
 | Where | |
 |---|---|
-| **A Linux machine, VM or LXC with Docker or Podman** next to Home Assistant | Tested (Debian 13 LXC on Proxmox, Podman). The matcher needs the same sentence files as Home Assistant: mount them if Home Assistant runs on the same host, or copy them to the matcher's host when you change them. |
+| **A Linux machine, VM or LXC with Docker or Podman** next to Home Assistant | Tested (Debian 13 LXC on Proxmox, Podman). The matcher needs the same sentence files as Home Assistant: mount them if Home Assistant runs on the same host, or copy them to the matcher's host when you change them (they are picked up without a restart). |
 | **Home Assistant OS add-on** | Not available yet. With HA OS on its own device, run the matcher on another machine and copy the sentence files to it. |
 
 It fits well on the same machine as Wyoming Whisper and Piper, if you run those yourself.
@@ -190,8 +190,10 @@ docs/               architecture.md and .svg, evaluation.md, model-size.md, rust
 compose.yaml        the container with Docker Compose or Podman Compose
 ```
 
-Releases: set the version in `Cargo.toml` and `openapi.json`, add its section to `CHANGELOG.md`, and push a
-`v<version>` tag. The release workflow builds and publishes the images and creates the GitHub Release.
+Releases: set the version in `Cargo.toml`, `Cargo.lock` and `openapi.json`, rename `[Unreleased]` in
+`CHANGELOG.md` to the version and date, update the image tag in this README and `compose.yaml`, and push a
+`v<version>` tag. The release workflow builds and publishes both images (with and without the model) and creates
+the GitHub Release.
 
 ## License
 

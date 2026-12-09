@@ -1,7 +1,7 @@
 # Architecture
 
 ```text
- custom_sentences/<lang>/*.yaml  ──(same files as Home Assistant)──┐
+ custom_sentences/<lang>/*.yaml  ──(HA's files, read every 5 s)────┐
                                                                    ▼
  catalog.rs   merge files → template.rs (hassil's expansion) → every sentence with (intent, slots)
               slot surface forms per value; required slots per intent (present in all its sentences)
@@ -12,6 +12,7 @@
                                                                    │
  http.rs      POST /v1/match · GET /v1/health · GET /v1/openapi.json  (loopback by default)
  wyoming.rs   describe → info · transcript → intent(s) or not-recognized  (optional, --wyoming)
+              announced over mDNS as _wyoming._tcp  (optional, --zeroconf)
 ```
 
 The modules, what each does, and what they read and who calls them:
@@ -40,7 +41,8 @@ about 2 000 sentences, embedded in a few seconds on a CPU and cached by a hash o
 
 The service reads the files every 5 seconds. When their content has changed, it builds a new catalog and
 matcher with the same model in a thread of its own and swaps it in; requests meanwhile use the old one. A file
-that does not parse leaves the old catalog in use, with one line in the log until the error changes.
+that does not parse leaves the old catalog in use, with one line in the log until the error changes. The
+Wyoming phrases' language is chosen at start, so changing `language:` in the files needs a restart.
 
 ## Matching
 
@@ -118,6 +120,11 @@ Home Assistant runs the intent) and *handle* (text in, finished reply out). The 
 * `unsure` with a guessed required slot, and `none`, return `not-recognized` with a phrase. Home Assistant speaks
   it as the error message.
 
+Home Assistant finds the service in one of two ways: you enter host and port, or, with `--zeroconf NAME`, the
+matcher announces `_wyoming._tcp` over mDNS and it appears under **Discovered**. Home Assistant's Wyoming config
+flow is the same for every Wyoming service; it asks for `describe` and names the entry after the program.
+Multicast does not leave a container's own network, so the announcement needs host networking.
+
 A *handle* service could compose the label itself, but it would have to call Home Assistant's conversation API to
 get the answer, with a token and a round trip back. Two intents keep the matcher a pure classifier.
 
@@ -130,6 +137,8 @@ which is fine for a household with one or a few satellites.
   Home Assistant, so bind it on a trusted network. It only returns intent names and slot values; Home Assistant
   decides what runs.
 * Reads only the sentence files. Stores the embedding cache and the model download, never request text.
-* No cloud service at run time; the model is downloaded once from Hugging Face, or given as a local directory with
-  `--model /path` for a machine without internet access.
+* No cloud service at run time; the model is downloaded once from Hugging Face. For a machine without internet
+  access, use the image with the model in it (`-e5-small` tags, model in `/models`), fetch it elsewhere with
+  `--download`, or give a local directory with `--model /path`.
+* `--zeroconf` announces the Wyoming host and port to the local network. It is off by default.
 * The image holds one statically linked binary and nothing else: no shell, no package manager, no interpreter.

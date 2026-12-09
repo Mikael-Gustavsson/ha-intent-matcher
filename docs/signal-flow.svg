@@ -76,10 +76,10 @@
 <text class="m" x="700" y="76">no token, never calls Home Assistant</text>
 
 <rect class="step" x="700" y="150" width="265" height="84" rx="6"/>
-<text class="h" x="714" y="173">Catalog (at start)</text>
+<text class="h" x="714" y="173">Catalog</text>
 <text class="m" x="714" y="192">the same sentence files, expanded</text>
 <text class="m" x="714" y="209">by hassil (≈ 2 000 sentences)</text>
-<text class="m" x="714" y="226">embedded once, cached on disk</text>
+<text class="m" x="714" y="226">embedded, cached; reloaded on change</text>
 
 <rect class="step" x="700" y="255" width="265" height="66" rx="6"/>
 <text class="h" x="714" y="277">Match (≈ 30 ms on a CPU)</text>
@@ -95,7 +95,7 @@
 
 <rect class="step" x="700" y="470" width="265" height="44" rx="6"/>
 <text class="m" x="714" y="489"><tspan class="code">POST /v1/match</tspan> for other clients,</text>
-<text class="m" x="714" y="506">e.g. <tspan class="code">tools/voice-bench</tspan></text>
+<text class="m" x="714" y="506">e.g. scripts and test pages</text>
 
 <!-- Flow -->
 <path class="a" d="M165,105 H223" marker-end="url(#arr)"/>
@@ -120,5 +120,5 @@
 <path class="a" d="M832,321 V338" marker-end="url(#arr)"/>
 
 <text class="m" x="15" y="565">Everything runs on the local network. Whisper, Piper and ha-intent-matcher are separate Wyoming services; one small server can run all three.</text>
-<text class="m" x="15" y="585">Dashed: ha-intent-matcher reads the same sentence files as Home Assistant, so a new sentence is learnt by both after a restart.</text>
+<text class="m" x="15" y="585">Dashed: ha-intent-matcher reads the same sentence files as Home Assistant, so a new sentence is learnt by both within seconds, without a restart.</text>
 </svg>
