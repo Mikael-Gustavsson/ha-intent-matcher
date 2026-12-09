@@ -8,4 +8,4 @@ configuration:
     name: Guess intent
     description: >-
       An intent_script intent that speaks "I understood that as: {{ sentence }}" before an unsure answer, for
-      example IntentMatcherGuess. Add it to Home Assistant first; leave empty to answer unsure matches without it.
+      example IntentMatcherGuess, spelled exactly as in intent_script. Add it to Home Assistant first; leave empty to answer unsure matches without it.

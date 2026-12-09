@@ -17,13 +17,16 @@ and it runs entirely on this machine.
 ## Set it up
 
 1. Set **Language** to the folder under `custom_sentences` that holds your sentences (`en`, `sv`, …) and start
-   the app. It reads the same files as Home Assistant and picks up changes within a few seconds.
+   the app. It reads the same files as Home Assistant and picks up changes within a few seconds. The first start
+   embeds every sentence once, which takes from seconds to a few minutes (about 4 minutes for 2 000 sentences on
+   one slow core); later starts use the cache and take seconds.
 2. Home Assistant shows the matcher under **Settings → Devices & services → Discovered**. Add it.
 3. **Settings → Voice assistants**: add an assistant, choose ha-intent-matcher as the conversation agent and turn
    on **Prefer handling commands locally**, so that Home Assistant answers everything it understands by itself
    and passes only the rest on.
-4. Optional: add the label intent to `intent_script` and set **Guess intent** to its name. It is spoken before an
-   unsure answer:
+4. Optional: add the label intent to `intent_script` and set **Guess intent** to its exact name. It is spoken
+   before an unsure answer. A name Home Assistant does not know makes every unsure answer fail with "Unknown
+   intent":
 
    ```yaml
    intent_script:

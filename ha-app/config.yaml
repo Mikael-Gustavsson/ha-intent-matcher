@@ -16,7 +16,8 @@ map:
     read_only: true
 discovery:
   - wyoming
-watchdog: tcp://[HOST]:10500
+# No watchdog: the port opens only after the first embedding, which took 4 minutes on one slow core, and the
+# watchdog restarts an app after two failed checks 120 s apart, so it would restart that first start for ever.
 backup_exclude:
   - cache
 options:

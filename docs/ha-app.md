@@ -29,7 +29,26 @@ Supervisor over a Unix socket). No shell, no bashio, no base image.
 
 On branch `ha-app`, as planned below. Tested with the image locally: options from `/data/options.json`
 (`sv` and `en`, identical `--eval` results to the container), and the discovery request against a fake Supervisor
-socket with the app's host name. Not yet tested under a real Supervisor.
+socket with the app's host name. 
+### Under a real Supervisor (2026-12-09)
+
+Home Assistant OS with Supervisor 2026.12.0 and Core 2026.11.3, one vCPU and 4 GB, a household catalog of 2 245
+sentences and 16 intents. Installed as a local app (a `FROM scratch` Dockerfile copying the binary and model, since
+nothing was published yet); Supervisor built it in 26 s.
+
+* Options: `language` and `guess_intent` reached the binary; sentences read from `/homeassistant/custom_sentences/sv`.
+* AppArmor (default profile) allowed reading `/homeassistant` and the Supervisor socket.
+* Discovery: Supervisor logged "Sending discovery to Home Assistant wyoming", and Home Assistant offered the flow
+  `wyoming / hassio_confirm` named ha-intent-matcher under Discovered. Confirming it created the entry. Three app
+  restarts later there was still one entry.
+* Answers: 92 household questions through a test assistant with the app gave the same replies as the same
+  questions through the household assistant with the container matcher (92 of 92).
+* Memory: about 590 MiB for the app, next to about 415 MiB for Home Assistant Core.
+* First start: 4 min 7 s from start to Wyoming listening (embedding on one core); a restart with the cache, under
+  25 s. Because of that, `config.yaml` has no `watchdog`: two failed port checks 120 s apart would restart the first
+  start before it finishes.
+* A wrong `guess_intent` (an intent Home Assistant does not have) makes every unsure answer "Unknown intent";
+  `DOCS.md` says so.
 
 
 1. **Image**: a Containerfile target `app` = `with-model` with `USER 0:0`, published as its own image name with
