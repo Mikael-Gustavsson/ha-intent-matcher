@@ -225,28 +225,40 @@ struct Sampled {
     order: (usize, Vec<u32>),
 }
 
+/// The sentence files, their contents, and a short hash of all of it.
+fn read_files(paths: &[PathBuf]) -> Result<(Vec<PathBuf>, Vec<Vec<u8>>, String)> {
+    let files = sentence_files(paths)?;
+    let mut contents = vec![];
+    for f in &files {
+        contents.push(std::fs::read(f).with_context(|| f.display().to_string())?);
+    }
+    let sha = Sha256::digest(contents.concat())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>()[..12]
+        .to_string();
+    Ok((files, contents, sha))
+}
+
 impl Catalog {
     pub fn load(paths: &[PathBuf]) -> Result<Self> {
-        let files = sentence_files(paths)?;
-        let mut raw = vec![];
+        let (files, contents, sha) = read_files(paths)?;
         let mut docs = vec![];
-        for f in &files {
-            let bytes = std::fs::read(f).with_context(|| f.display().to_string())?;
-            let doc: Value = serde_norway::from_slice::<Option<Value>>(&bytes)
+        for (f, bytes) in files.iter().zip(&contents) {
+            let doc: Value = serde_norway::from_slice::<Option<Value>>(bytes)
                 .with_context(|| f.display().to_string())?
                 .unwrap_or(Value::Object(Map::new()));
             docs.push(doc);
-            raw.extend(bytes);
         }
-        let sha = Sha256::digest(&raw)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()[..12]
-            .to_string();
         let mut catalog = Self::from_doc(&merge(docs))?;
         catalog.sha = sha;
         catalog.files = files.iter().map(|f| f.display().to_string()).collect();
         Ok(catalog)
+    }
+
+    /// The `sha` that `load` would give these paths now, without parsing them.
+    pub fn sha_of(paths: &[PathBuf]) -> Result<String> {
+        Ok(read_files(paths)?.2)
     }
 
     pub fn from_doc(doc: &Value) -> Result<Self> {

@@ -87,7 +87,8 @@ docker run -d --name ha-intent-matcher --restart unless-stopped \
 The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.
 Without internet access, put the model files (`config.json`, `tokenizer.json`, `model.safetensors` and
 `1_Pooling/config.json` from the Hugging Face repository) in a directory and pass it with `--model /path`.
-Restart the container after changing the sentence files.
+Changes to the sentence files are picked up within a few seconds, without a restart (mount the directory, not
+single files). A file with an error is reported in the log and the previous sentences stay in use.
 
 **2. Add the label intent** to `intent_script` in Home Assistant, in your language. It is spoken before an unsure
 answer and gets the matched sentence as `sentence`:
