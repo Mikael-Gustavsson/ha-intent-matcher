@@ -15,6 +15,8 @@ API. Each release's section becomes its GitHub Release notes.
 - `--download` fetches the model into the cache directory and exits, to prepare an offline host.
 - `--zeroconf NAME` announces the Wyoming service over mDNS (`_wyoming._tcp`), so Home Assistant finds it under
   Discovered instead of you entering host and port. Off by default; in a container it needs host networking.
+- English examples: `examples/sentences/en/energy.yaml`, `intent_script.en.yaml` and a synthetic test set,
+  `testset.en.yaml`. With the default thresholds it gives 25 sure right and 0 sure wrong of 27, like the Swedish one.
 
 ## [0.4.0] - 2026-12-09
 

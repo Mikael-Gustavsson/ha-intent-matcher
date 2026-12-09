@@ -1,0 +1,20 @@
+# Example: Home Assistant answers for two of the intents in examples/sentences/en/energy.yaml.
+# Put under intent_script: in configuration.yaml or a package. The matcher never answers by itself; it only
+# finds which of these intents a free question means. Entity ids are examples.
+intent_script:
+  # The label before an unsure answer, with --guess-intent IntentMatcherGuess (Wyoming).
+  IntentMatcherGuess:
+    speech:
+      text: "I understood that as: {{ sentence }}."
+  PowerNow:
+    speech:
+      text: >
+        {% set kw = states('sensor.grid_power_import') | float(0) %}
+        We are buying {{ '%.1f' % kw }} kilowatts from the grid.
+  Radiator:
+    speech:
+      text: >
+        {% set w = states('sensor.radiator_' ~ room ~ '_power') | float(0) %}
+        {% if is_state('switch.radiator_' ~ room, 'off') %}The radiator is off.
+        {% elif w >= 20 %}The radiator is on and drawing {{ w | round(-1) | int }} watts.
+        {% else %}The radiator is on but not heating right now.{% endif %}
