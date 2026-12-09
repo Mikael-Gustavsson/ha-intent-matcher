@@ -61,7 +61,8 @@ when the sun sets and rises (the `sun` integration is part of the default config
    `custom_sentences/sv/sol.yaml` to `/config/custom_sentences/sv/`). The folder name is the language and must be
    your assistant's language.
 2. Add the contents of `intent_script.en.yaml` (or `.sv.yaml`) to `configuration.yaml`. If you already have an
-   `intent_script:`, add the intents under it.
+   `intent_script:`, add the intents under it. Besides the two answers it holds `IntentMatcherGuess`, the
+   label "I understood that as: …" that the matcher puts before an unsure answer (set up in step 2).
 3. Restart Home Assistant. Later changes load without a restart: **Developer tools → Actions →
    Conversation: Reload** for the sentences, **Developer tools → YAML**, reload **Intent Script**, for the answers.
 4. Open Assist (the speech bubble at the top of the dashboard) and type `when does the sun set`. Home Assistant
@@ -73,8 +74,11 @@ when the sun sets and rises (the `sun` integration is part of the default config
 1. **Settings → Apps → App store → ⋮ (top right) → Repositories**, add
    `https://github.com/Mikael-Gustavsson/ha-intent-matcher` and close. Reload the page; ha-intent-matcher is
    listed under its own heading. Open it and **Install** (about 500 MB, the model is included).
-2. On the **Configuration** tab, set **Language** to the folder of your sentences (`en`, `sv`, …) and save.
-   Start the app.
+2. On the **Configuration** tab, set **Language** to the folder of your sentences (`en`, `sv`, …). Then turn
+   on **Show unused optional configuration options** and set **Guess intent** to `IntentMatcherGuess`. That is
+   the name of the intent under `intent_script:` that you added in step 1, the one that says "I understood that
+   as: …" before an unsure answer. If you wrote your own such intent, give its name instead, spelled exactly as
+   under `intent_script:`. If you have none, leave the field empty. Save and start the app.
 3. On the **Log** tab, wait for `Wyoming on tcp://0.0.0.0:10500` and `announced to Home Assistant`. The first
    start embeds every sentence once: seconds for the example, a few minutes for thousands of sentences on a slow
    CPU. Later starts take seconds.
@@ -92,8 +96,12 @@ Assistant runs on the same host, or copy the files there when you change them. W
 ```bash
 docker run -d --name ha-intent-matcher --restart unless-stopped \
     -v /path/to/config/custom_sentences/en:/sentences:ro -v hims-data:/data -p 10500:10500 \
-    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5 --sentences /sentences --wyoming tcp://0.0.0.0:10500
+    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5 --sentences /sentences --wyoming tcp://0.0.0.0:10500 \
+    --guess-intent IntentMatcherGuess
 ```
+
+`IntentMatcherGuess` is the intent from step 1's `intent_script` that says "I understood that as: …" before an
+unsure answer; use your own intent's name if you wrote one, or leave the option out if you have none.
 
 Wait for `Wyoming on tcp://0.0.0.0:10500` in `docker logs ha-intent-matcher`. The first start downloads the
 model (about 0.5 GB) and embeds the catalog; later starts use the cache in `/data` and take under a second.
@@ -138,8 +146,9 @@ answers for two of the intents as patterns (`examples/intent_script*.yaml`); the
 
 **The label for unsure answers.** A probable but not certain match can be answered with what was understood
 first ("I understood that as: …"). Add the `IntentMatcherGuess` intent from the getting-started
-`intent_script` to Home Assistant, then set the app's **Guess intent** option, or `--guess-intent
-IntentMatcherGuess` (`HIM_GUESS_INTENT` in `compose.yaml`) for the container, to the same name. Without it,
+`intent_script` to Home Assistant, then set the app's **Guess intent** option (shown after **Show unused
+optional configuration options**), or `--guess-intent IntentMatcherGuess` (`HIM_GUESS_INTENT` in
+`compose.yaml`) for the container, to the same name: the key under `intent_script:`. Without it,
 unsure matches are answered without the label. Set it only after the intent exists in Home Assistant, or unsure
 answers fail.
 

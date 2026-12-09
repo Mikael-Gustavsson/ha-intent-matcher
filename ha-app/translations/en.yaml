@@ -7,5 +7,6 @@ configuration:
   guess_intent:
     name: Guess intent
     description: >-
-      An intent_script intent that speaks "I understood that as: {{ sentence }}" before an unsure answer, for
-      example IntentMatcherGuess, spelled exactly as in intent_script. Add it to Home Assistant first; leave empty to answer unsure matches without it.
+      The name of the intent under intent_script: in configuration.yaml that says "I understood that as: {{
+      sentence }}" before an unsure answer. IntentMatcherGuess if you used the getting-started example. Spelled
+      exactly; it must exist in Home Assistant first. Empty: unsure answers come without the label.

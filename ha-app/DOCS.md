@@ -19,8 +19,10 @@ and it runs entirely on this machine.
 
 ## Set it up
 
-1. Set **Language** to the folder under `custom_sentences` that holds your sentences (`en`, `sv`, …), save and
-   start the app. It reads the same files as Home Assistant.
+1. On the **Configuration** tab, set **Language** to the folder under `custom_sentences` that holds your
+   sentences (`en`, `sv`, …). The app reads the same files as Home Assistant. Then turn on **Show unused
+   optional configuration options** and set **Guess intent** (see [Guess intent](#guess-intent)), or leave it
+   empty for now. Save and start the app.
 2. Wait for `Wyoming on tcp://0.0.0.0:10500` and `announced to Home Assistant` on the **Log** tab. The first
    start embeds every sentence once, which takes from seconds to a few minutes (about 4 minutes for 2 000
    sentences on one slow core); later starts use the cache and take seconds.
@@ -31,16 +33,33 @@ and it runs entirely on this machine.
 5. Check it: in Assist, choose the new assistant and ask something your sentences do not say word for word (with
    the example: `when is sun down`). The log shows one line per question the app received, such as
    `wyoming sure SunSet 0.983` (never the question's text).
-6. Optional: add the label intent to `intent_script` and set **Guess intent** to its exact name. It is spoken
-   before an unsure answer. A name Home Assistant does not know makes every unsure answer fail with "Unknown
-   intent":
 
-   ```yaml
-   intent_script:
-     IntentMatcherGuess:
-       speech:
-         text: "I understood that as: {{ sentence }}."
-   ```
+## Guess intent
+
+When the app is fairly but not fully sure, it can say what it understood before the answer ("I understood that
+as: when does the sun set. The sun sets at 16:42."). Home Assistant speaks that label from an intent in your
+`intent_script`, and **Guess intent** is that intent's name: the key under `intent_script:`, spelled exactly.
+
+* Followed the getting-started example? Its `intent_script` already has it: set **Guess intent** to
+  `IntentMatcherGuess`.
+* Otherwise add it to `intent_script` in `configuration.yaml` first (the name is yours to choose; translate the
+  text to your language), reload **Intent Script** under **Developer tools → YAML**, and then set **Guess
+  intent** to the same name:
+
+  ```yaml
+  intent_script:
+    IntentMatcherGuess:
+      speech:
+        text: "I understood that as: {{ sentence }}."
+  ```
+
+* Empty: unsure matches are answered without the label. A name Home Assistant does not know makes every unsure
+  answer fail with "Unknown intent".
+
+The field is optional, so the **Configuration** tab hides it until you turn on **Show unused optional
+configuration options**.
+
+## After a change
 
 Changes to the sentence files are picked up within a few seconds (the log says `sentences changed`), without
 restarting the app. Home Assistant itself needs **Developer tools → Actions → Conversation: Reload** for changed

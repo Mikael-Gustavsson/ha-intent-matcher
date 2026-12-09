@@ -12,6 +12,11 @@ API. Each release's section becomes its GitHub Release notes.
   English and Swedish, with their `intent_script` and a small test set.
 - Release notes start with how to install: the app repository, the image tags and links to the images.
 
+### Changed
+- The app's **Guess intent** option is explained where it is set: the README, the app's documentation and the
+  option's own help say that it is the name of the label intent under `intent_script:` (`IntentMatcherGuess` in
+  the getting-started example), and that the field only shows after "Show unused optional configuration options".
+
 ## [0.5.0] - 2026-12-09
 
 ### Added
