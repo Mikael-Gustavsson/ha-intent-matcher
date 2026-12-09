@@ -1,0 +1,104 @@
+# Example: English custom sentences for a house with a grid meter, an EV charger, solar, a battery and two
+# electric radiators. Copy to /config/custom_sentences/en/ in Home Assistant and give each intent a response,
+# for example with intent_script (see examples/intent_script.en.yaml). The matcher reads the same file.
+#
+# Home Assistant's built-in English sentences cover state questions about exposed entities ("is the {name} on",
+# "what is the {name}") and the weather. A question that matches one of them exactly is answered by Home Assistant
+# and never reaches the matcher, so an entity named "battery" or "office radiator" can take a question meant for
+# Battery or Radiator. Name such entities differently, or do not expose them, if you want these intents to answer.
+language: en
+intents:
+  PowerNow:
+    data:
+      - sentences:
+          - "how much (power|electricity|energy) (is the house|are we) (using|drawing|pulling) [<now>]"
+          - "(what is|what's) the house (using|drawing) [<now>]"
+          - "(what is|what's|how high is) the (power (usage|draw)|electricity (usage|consumption)) [<now>]"
+          - "how much (power|electricity) are we (buying|importing|taking from the grid) [<now>]"
+          - "are we (buying|selling|importing|exporting) (power|electricity) [<now>]"
+  Phases:
+    data:
+      - sentences:
+          - "how (loaded|heavily loaded) are the (phases|fuses) [<now>]"
+          - "(which|what) is the (highest|most loaded) phase [<now>]"
+          - "which phase is (highest|the most loaded) [<now>]"
+          - "how much (current|power) is each phase (drawing|carrying) [<now>]"
+  PriceNow:
+    data:
+      - sentences:
+          - "(what is|what's|how high is) the (electricity|power) price [<now>]"
+          - "(how much|what) does (electricity|power) cost [<now>]"
+          - "is (electricity|power) expensive [<now>]"
+  PriceExtreme:
+    data:
+      - sentences:
+          - "when is (electricity|power) {extreme} [{day}]"
+          - "when is the (electricity|power) price {extreme} [{day}]"
+          - "what time is (electricity|power) {extreme} [{day}]"
+  Charging:
+    data:
+      - sentences:
+          - "is the car charging [<now>]"
+          - "how is [the] charging going"
+          - "how much has the car charged [(this time|today)]"
+          - "is [the] charging (paused|stopped|off|on)"
+          - "what is the (charger|wallbox) doing [<now>]"
+  Solar:
+    data:
+      - sentences:
+          - "how much (are the solar panels|is the solar|are the panels) (producing|generating|making) [<now>]"
+          - "(are the solar panels|is the solar) (producing|generating) (anything|any power) [<now>]"
+  Battery:
+    data:
+      - sentences:
+          - "how much (charge is left|is left|is there) in the battery"
+          - "(what is|what's) the battery (level|charge|percentage)"
+          - "is the battery (charging|discharging) [<now>]"
+  Radiator:
+    data:
+      - sentences:
+          - "is the radiator in the {room} (on|running|heating) [<now>]"
+          - "is the {room} radiator (on|running|heating) [<now>]"
+          - "how much (power|electricity) is the radiator in the {room} (using|drawing) [<now>]"
+  RadiatorsAll:
+    data:
+      - sentences:
+          - "are the radiators (on|running|heating) [<now>]"
+          - "how much (power|electricity) are the radiators (using|drawing) [<now>]"
+  EnergyToday:
+    data:
+      - sentences:
+          - "how much (energy|electricity|power) (have we|has the house) used today"
+          - "how much (electricity|power) have we (bought|sold) today"
+          - "(what is|what's) (today's (usage|consumption)|the (usage|consumption) today)"
+  Status:
+    data:
+      - sentences:
+          - "how (are things|is everything) looking [<now>]"
+          - "what is the (energy|power) situation [<now>]"
+          - "give me a (status report|status update|summary)"
+
+lists:
+  extreme:
+    values:
+      - in: "(cheapest|cheap|lowest)"
+        out: "min"
+      - in: "(most expensive|expensive|highest)"
+        out: "max"
+  day:
+    values:
+      - in: "today"
+        out: "today"
+      - in: "tomorrow"
+        out: "tomorrow"
+      - in: "tonight"
+        out: "tonight"
+  room:
+    values:
+      - in: "office"
+        out: "office"
+      - in: "(guest room|spare room)"
+        out: "guest_room"
+
+expansion_rules:
+  now: "(right now|now|at the moment|currently)"

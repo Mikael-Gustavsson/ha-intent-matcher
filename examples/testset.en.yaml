@@ -1,0 +1,34 @@
+# Synthetic test set for examples/sentences/en. intent: null = outside the catalog.
+# The misheard forms are of the kinds English speech-to-text makes (homophones, split or merged words, a dropped
+# or wrong small word); the rest are rephrasings that are not in the catalog.
+- {text: "How much power is the house pulling right now?", intent: PowerNow}
+- {text: "how much electric are we using rite now", intent: PowerNow}
+- {text: "what's the house pulling at the moment", intent: PowerNow}
+- {text: "are we sending power to the grid", intent: PowerNow}
+- {text: "which phase is pulling the most", intent: Phases}
+- {text: "which face is highest", intent: Phases}
+- {text: "how much current is on each phase", intent: Phases}
+- {text: "what does a kilowatt hour cost now", intent: PriceNow}
+- {text: "what's the electric city price", intent: PriceNow}
+- {text: "is power pricey right now", intent: PriceNow}
+- {text: "when is electricity cheapest to night", intent: PriceExtreme, slots: {extreme: min, day: tonight}}
+- {text: "which hour is cheapest tomorrow", intent: PriceExtreme, slots: {extreme: min, day: tomorrow}}
+- {text: "when's power the most expensive today", intent: PriceExtreme, slots: {extreme: max, day: today}}
+- {text: "is the car charging rite now", intent: Charging}
+- {text: "is the cart charging", intent: Charging}
+- {text: "is the car plugged in", intent: Charging}
+- {text: "how much are the solar panel's making", intent: Solar}
+- {text: "are we getting any solar", intent: Solar}
+- {text: "how full is the battery", intent: Battery}
+- {text: "what's the batteries state of charge", intent: Battery}
+- {text: "is the heat on in the office", intent: Radiator, slots: {room: office}}
+- {text: "is the radiator in the guestroom running", intent: Radiator, slots: {room: guest_room}}
+- {text: "are the heaters on", intent: RadiatorsAll}
+- {text: "how much have we used today", intent: EnergyToday}
+- {text: "how much electricity did we buy today", intent: EnergyToday}
+- {text: "how's it looking", intent: Status}
+- {text: "sum up the house", intent: Status}
+- {text: "what's the weather tomorrow", intent: null}
+- {text: "set a timer for ten minutes", intent: null}
+- {text: "tell me a joke", intent: null}
+- {text: "who won the game last night", intent: null}

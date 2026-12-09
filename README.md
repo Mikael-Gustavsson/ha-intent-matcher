@@ -32,7 +32,7 @@ calls no cloud service.
 ## What it does not do
 
 * **It knows only your custom sentences.** No questions or answers are included. If there is no custom sentence
-  about the dishwasher, it cannot answer about the dishwasher. The examples are for energy, in Swedish.
+  about the dishwasher, it cannot answer about the dishwasher. The examples are for energy, in Swedish and English.
 * It does not make Home Assistant's built-in intents (lights, covers, timers) more tolerant; those still need an
   exact match.
 * It cannot reason, chat or combine two questions. "Tell me a joke" is answered with "please ask another way",
@@ -155,6 +155,7 @@ podman build -t ha-intent-matcher .            # the image from source (or docke
 cargo run --release -- --sentences examples/sentences/sv --wyoming tcp://127.0.0.1:10500
 curl -s http://127.0.0.1:8090/v1/match -H 'Content-Type: application/json' -d '{"text": "laddar bil en"}'
 cargo run --release -- --sentences examples/sentences/sv --eval examples/testset.yaml --details
+cargo run --release -- --sentences examples/sentences/en --eval examples/testset.en.yaml --details
 
 cargo test                                     # fake encoder, no model download
 pip install -r tools/parity/requirements.txt   # compare the catalog with hassil's, for any sentence files
@@ -181,7 +182,8 @@ image sets `HIM_HOST=0.0.0.0` and `HIM_CACHE_DIR=/data/cache`, and runs as the u
 src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, bert.rs,
                     matcher.rs, http.rs, wyoming.rs, eval.rs
 openapi.json        the HTTP contract
-examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic)
+examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic, Swedish);
+                    sentences/en/energy.yaml, intent_script.en.yaml, testset.en.yaml (English)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
 tools/parity/       compare the catalog and fuzzy scores with hassil and rapidfuzz (Python)
 docs/               architecture.md and .svg, evaluation.md, model-size.md, rust-port.md, signal-flow.svg

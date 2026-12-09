@@ -12,6 +12,7 @@ together with two Whisper servers and Piper.
 | Set | Cases | Content |
 |---|---|---|
 | `examples/testset.yaml` | 31 (27 in catalog, 4 out) | synthetic, for `examples/sentences/sv` |
+| `examples/testset.en.yaml` | 31 (27 in catalog, 4 out) | synthetic, for `examples/sentences/en` |
 | household (private) | 82 (72 in catalog, 10 out) | real transcripts from KB-Whisper on a phone, plus rephrasings; 15 intents, about 2 000 catalog sentences |
 
 The household set is not published because it contains names and real speech. Its results are reported as
@@ -37,6 +38,7 @@ Thresholds: sure 0.91, margin 0, unsure 0.86.
 | Set | Top-1 intent (in catalog) | Sure right | Sure wrong | Guess right | Guess wrong | Ask again |
 |---|---|---|---|---|---|---|
 | example | 26 / 27 | 23 | 0 | 3 | 2 | 3 |
+| example, English | 26 / 27 | 25 | 0 | 1 | 2 | 3 |
 | household | 69 / 72 | 58 | 0 | 9 | 6 | 9 |
 
 **Baseline.** Sending the same 72 in-catalog household transcripts straight to Home Assistant's
@@ -49,6 +51,9 @@ What the errors look like:
   as guessed, so they are asked again instead of answered with the wrong name.
 * Questions outside the catalog that share words with it ("what does electricity cost tomorrow", when only
   "today" exists) become a labelled guess about the nearest question.
+* In the English example, "what's the weather tomorrow" scores 0.92 against "when is electricity cheapest
+  tomorrow", above the `sure` threshold. It is asked again only because the price slot is guessed. In Home
+  Assistant the built-in weather sentences take that question first.
 
 ## Model comparison
 
@@ -108,6 +113,7 @@ Assistant and Piper (`sv_SE-nst-medium`). Of that time the matcher takes about 3
 
 ```bash
 ha-intent-matcher --sentences examples/sentences/sv --eval examples/testset.yaml --details
+ha-intent-matcher --sentences examples/sentences/en --eval examples/testset.en.yaml --details
 docker exec -i ha-intent-matcher /ha-intent-matcher --sentences /sentences --eval - < my-testset.yaml
 ```
 
