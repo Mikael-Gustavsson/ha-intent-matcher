@@ -9,6 +9,10 @@ API. Each release's section becomes its GitHub Release notes.
 - Changed sentence files are picked up without a restart: the files are read every 5 seconds, and a changed
   catalog is embedded in the background and swapped in. A file with an error is logged and the previous sentences
   stay in use.
+- An image with multilingual-e5-small in it, for hosts without internet access: the same tags with `-e5-small`
+  appended (such as `0.5-e5-small`, about 0.5 GB). It starts without downloading anything. The binary looks for a
+  model in `/models` before the cache; build it yourself with `--target with-model`.
+- `--download` fetches the model into the cache directory and exits, to prepare an offline host.
 
 ## [0.4.0] - 2026-12-09
 

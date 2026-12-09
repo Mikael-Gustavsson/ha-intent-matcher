@@ -40,6 +40,7 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
   --say-again TEXT     reply when a name or room was guessed (Wyoming)
   --rephrase TEXT      reply when nothing matched (Wyoming)
   --dump-catalog       print the expanded catalog as JSON and exit (no model needed)
+  --download           download the model into the cache directory and exit (no sentences needed)
   --eval FILE          run a test set (YAML; - reads standard input), print the outcomes and exit
   --details            with --eval: one line per question
   --healthcheck        exit 0 if the HTTP API on --host/--port answers /v1/health, else 1 (for containers)
@@ -87,6 +88,7 @@ struct Args {
     eval: Option<String>,
     details: bool,
     healthcheck: bool,
+    download: bool,
 }
 
 fn env_name(option: &str) -> String {
@@ -119,7 +121,7 @@ fn parse_args(cli: impl IntoIterator<Item = String>, env: impl Fn(&str) -> Optio
     if a.sentences.is_empty() {
         a.sentences = from_env;
     }
-    if a.sentences.is_empty() && !a.healthcheck {
+    if a.sentences.is_empty() && !a.healthcheck && !a.download {
         bail!("--sentences is required (see --help)");
     }
     Ok(a)
@@ -142,6 +144,10 @@ fn parse_into(a: &mut Args, args: impl IntoIterator<Item = String>) -> Result<()
         }
         if flag == "--healthcheck" {
             a.healthcheck = true;
+            continue;
+        }
+        if flag == "--download" {
+            a.download = true;
             continue;
         }
         let (flag, inline) = match flag.split_once('=') {
@@ -209,19 +215,6 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let catalog = Catalog::load(&a.sentences)?;
-    if a.dump_catalog {
-        println!("{}", serde_json::to_string(&catalog.dump())?);
-        return Ok(());
-    }
-    // Read the test set before loading the model, so a bad file fails fast.
-    let cases = a.eval.as_deref().map(eval::load).transpose()?;
-
-    // candle's CPU kernels and the tokenizer use rayon; one short sentence per request gains nothing from more
-    // threads. Measured on an 8-core N305: 2 threads 29 ms, 6 threads 160 ms (Python, same model).
-    // SAFETY: no other threads exist yet.
-    unsafe { std::env::set_var("RAYON_NUM_THREADS", a.threads.unwrap_or(2).to_string()) };
-
     let name = a.model.clone().unwrap_or_else(|| "e5-small".into());
     let (model, prefix, th) = match PRESETS.iter().find(|p| p.0 == name) {
         Some(&(_, id, prefix, th)) => (id.to_string(), prefix.to_string(), th),
@@ -245,6 +238,23 @@ fn main() -> Result<()> {
             .join(".cache")
             .join("ha-intent-matcher")
     });
+    if a.download {
+        println!("model {model} in {}", model_dir(&model, &cache_dir)?.display());
+        return Ok(());
+    }
+    let catalog = Catalog::load(&a.sentences)?;
+    if a.dump_catalog {
+        println!("{}", serde_json::to_string(&catalog.dump())?);
+        return Ok(());
+    }
+    // Read the test set before loading the model, so a bad file fails fast.
+    let cases = a.eval.as_deref().map(eval::load).transpose()?;
+
+    // candle's CPU kernels and the tokenizer use rayon; one short sentence per request gains nothing from more
+    // threads. Measured on an 8-core N305: 2 threads 29 ms, 6 threads 160 ms (Python, same model).
+    // SAFETY: no other threads exist yet.
+    unsafe { std::env::set_var("RAYON_NUM_THREADS", a.threads.unwrap_or(2).to_string()) };
+
     println!(
         "catalog {}: {} sentences, {} intents ({}), model {model}",
         catalog.sha,
@@ -409,6 +419,7 @@ mod tests {
             parse(&["--healthcheck"], &[]).unwrap().healthcheck,
             "no sentences needed"
         );
+        assert!(parse(&["--download"], &[]).unwrap().download, "no sentences needed");
     }
 
     #[tokio::test]

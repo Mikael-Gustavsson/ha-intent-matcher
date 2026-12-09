@@ -1,5 +1,6 @@
 # On a version tag (v1.2.3): build the image natively for amd64 and arm64, smoke-test each, publish both under
 # one multi-arch tag on ghcr.io, then create the GitHub Release with that version's section of CHANGELOG.md.
+# Two images: without the model (1.2.3) and with multilingual-e5-small in it (1.2.3-e5-small).
 name: release
 on:
   push:
@@ -40,6 +41,7 @@ jobs:
         with:
           context: .
           file: Containerfile
+          target: slim
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
@@ -49,15 +51,35 @@ jobs:
         run: |
           docker run --rm -v "$PWD/examples/sentences/sv:/s:ro" "$IMAGE@${{ steps.build.outputs.digest }}" \
             --dump-catalog --sentences /s | python3 -c 'import json,sys; c=json.load(sys.stdin); assert len(c["rows"]) > 100, c; print(len(c["rows"]), "sentences")'
+      - id: build-model
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Containerfile
+          target: with-model
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: |
+            type=gha,scope=${{ matrix.arch }}
+            type=gha,scope=${{ matrix.arch }}-model
+          cache-to: type=gha,scope=${{ matrix.arch }}-model,mode=max
+      - name: Smoke test with the model (offline, the example test set)
+        run: |
+          docker run --rm -i --network none -v "$PWD/examples/sentences/sv:/s:ro" \
+            "$IMAGE@${{ steps.build-model.outputs.digest }}" --sentences /s --eval - < examples/testset.yaml \
+            | tee eval.txt
+          grep -q "sure wrong 0" eval.txt
       - run: |
-          mkdir -p digests
-          touch "digests/${DIGEST#sha256:}"
+          mkdir -p digests/slim digests/with-model
+          touch "digests/slim/${DIGEST#sha256:}" "digests/with-model/${MODEL_DIGEST#sha256:}"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          MODEL_DIGEST: ${{ steps.build-model.outputs.digest }}
       - uses: actions/upload-artifact@v4
         with:
           name: digest-${{ matrix.arch }}
-          path: digests/*
+          path: digests/
           retention-days: 1
 
   publish:
@@ -90,14 +112,19 @@ jobs:
       - name: Multi-arch tags
         working-directory: digests
         run: |
-          mapfile -t tags < <(jq -r '.tags[] | "-t", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          refs=(); for d in *; do refs+=("$IMAGE@sha256:$d"); done
-          docker buildx imagetools create \
-            --annotation "index:org.opencontainers.image.description=Meaning-based matching of Home Assistant custom sentences, as a Wyoming conversation agent" \
-            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --annotation "index:org.opencontainers.image.licenses=MIT" \
-            "${tags[@]}" "${refs[@]}"
-          docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}"
+          publish() {  # publish <digest directory> <tag suffix> <description>
+            mapfile -t tags < <(jq -r --arg s "$2" '.tags[] | "-t", . + $s' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+            refs=(); for d in "$1"/*; do refs+=("$IMAGE@sha256:${d#$1/}"); done
+            docker buildx imagetools create \
+              --annotation "index:org.opencontainers.image.description=$3" \
+              --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --annotation "index:org.opencontainers.image.licenses=MIT" \
+              "${tags[@]}" "${refs[@]}"
+            docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}$2"
+          }
+          description="Meaning-based matching of Home Assistant custom sentences, as a Wyoming conversation agent"
+          publish slim "" "$description"
+          publish with-model -e5-small "$description, with multilingual-e5-small in the image"
       - name: GitHub Release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
