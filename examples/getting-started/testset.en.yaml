@@ -1,0 +1,14 @@
+# Checks the getting-started sentences: misheard and rephrased forms. intent: null = outside the catalog.
+# With only two intents, an unrelated question is close to nothing and may come out as a labelled guess. In Home
+# Assistant such questions (weather, lights) are answered by its own sentences and never reach the matcher.
+# Run: ha-intent-matcher --sentences custom_sentences/en --eval testset.en.yaml --details
+- {text: "when does the sun set", intent: SunSet}
+- {text: "when does the son set", intent: SunSet}
+- {text: "what time's sunset tonight", intent: SunSet}
+- {text: "when is sun down", intent: SunSet}
+- {text: "what time does the sun go down this evening", intent: SunSet}
+- {text: "when does the sun come up", intent: SunRise}
+- {text: "when is sun rise tomorrow", intent: SunRise}
+- {text: "what time is the sunrise tomorrow morning", intent: SunRise}
+- {text: "what's the weather like", intent: null}
+- {text: "turn on the kitchen light", intent: null}

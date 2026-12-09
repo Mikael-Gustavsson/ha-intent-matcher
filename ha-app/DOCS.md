@@ -8,23 +8,30 @@ and it runs entirely on this machine.
 ## Before you start
 
 * **Custom sentences** in `/config/custom_sentences/<language>/`, one intent per question, and an
-  **`intent_script`** answer for each intent. The project's
-  [examples](https://github.com/Mikael-Gustavsson/ha-intent-matcher/tree/main/examples) have both for a few energy
-  questions, in English and Swedish.
+  **`intent_script`** answer for each intent. New to them? The
+  [getting-started example](https://github.com/Mikael-Gustavsson/ha-intent-matcher/tree/main/examples/getting-started)
+  has two questions every Home Assistant can answer (when the sun sets and rises), in English and Swedish: copy
+  `custom_sentences/en/sun.yaml` to `/config/custom_sentences/en/`, add `intent_script.en.yaml` to
+  `configuration.yaml` and restart Home Assistant. In Assist, `when does the sun set` is then answered by Home
+  Assistant, and `when is sun down` is not, until this app is set up.
 * **Memory:** about 600 MiB while running, about 1 GiB briefly at start, on top of Home Assistant. A machine with
   2 GB in total is too small.
 
 ## Set it up
 
-1. Set **Language** to the folder under `custom_sentences` that holds your sentences (`en`, `sv`, …) and start
-   the app. It reads the same files as Home Assistant and picks up changes within a few seconds. The first start
-   embeds every sentence once, which takes from seconds to a few minutes (about 4 minutes for 2 000 sentences on
-   one slow core); later starts use the cache and take seconds.
-2. Home Assistant shows the matcher under **Settings → Devices & services → Discovered**. Add it.
-3. **Settings → Voice assistants**: add an assistant, choose ha-intent-matcher as the conversation agent and turn
-   on **Prefer handling commands locally**, so that Home Assistant answers everything it understands by itself
-   and passes only the rest on.
-4. Optional: add the label intent to `intent_script` and set **Guess intent** to its exact name. It is spoken
+1. Set **Language** to the folder under `custom_sentences` that holds your sentences (`en`, `sv`, …), save and
+   start the app. It reads the same files as Home Assistant.
+2. Wait for `Wyoming on tcp://0.0.0.0:10500` and `announced to Home Assistant` on the **Log** tab. The first
+   start embeds every sentence once, which takes from seconds to a few minutes (about 4 minutes for 2 000
+   sentences on one slow core); later starts use the cache and take seconds.
+3. Home Assistant shows the matcher under **Settings → Devices & services → Discovered**. Add it.
+4. **Settings → Voice assistants**: add an assistant in the language of your sentences, choose ha-intent-matcher
+   as the conversation agent and turn on **Prefer handling commands locally**, so that Home Assistant answers
+   everything it understands by itself and passes only the rest on.
+5. Check it: in Assist, choose the new assistant and ask something your sentences do not say word for word (with
+   the example: `when is sun down`). The log shows one line per question the app received, such as
+   `wyoming sure SunSet 0.983` (never the question's text).
+6. Optional: add the label intent to `intent_script` and set **Guess intent** to its exact name. It is spoken
    before an unsure answer. A name Home Assistant does not know makes every unsure answer fail with "Unknown
    intent":
 
@@ -34,6 +41,10 @@ and it runs entirely on this machine.
        speech:
          text: "I understood that as: {{ sentence }}."
    ```
+
+Changes to the sentence files are picked up within a few seconds (the log says `sentences changed`), without
+restarting the app. Home Assistant itself needs **Developer tools → Actions → Conversation: Reload** for changed
+sentences, and **Developer tools → YAML**, **Intent Script**, for changed answers.
 
 ## What you will hear
 
@@ -53,8 +64,21 @@ The phrases follow the language of the sentence files (Swedish or English).
 | Language | the folder under `custom_sentences` to read |
 | Guess intent | the `intent_script` intent spoken before an unsure answer; empty to leave it out |
 
-The model (multilingual-e5-small) is part of the app, so it starts without internet access. The log shows the
-catalog it built and one line per question it received (never the question's text).
+The model (multilingual-e5-small) is part of the app, so it starts without internet access.
 
-More: [how it works](https://github.com/Mikael-Gustavsson/ha-intent-matcher/blob/main/docs/architecture.md) and
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| Not under **Discovered** | The log should say `announced to Home Assistant`. Otherwise add it by hand: **Add integration → Wyoming Protocol**, host = the app's hostname (on the **Info** tab), port 10500. |
+| The app stops at once with `Error: no sentence files in …` | **Language** is not the folder that holds your `.yaml` files. |
+| Every answer is "Please ask another way" | Check the `catalog` line in the log (sentences, intents, language) and that the assistant has the same language. |
+| "Unknown intent" or "Unexpected error" | An intent in your sentences has no `intent_script`, or **Guess intent** names one that does not exist. |
+| No `wyoming` line in the log | Home Assistant understood the question by itself, or Assist is using another assistant. |
+| The app stops during the first start | Too little memory; see Before you start. |
+
+Updates appear under **Settings → Updates**; the cache is kept.
+
+More: [the project page](https://github.com/Mikael-Gustavsson/ha-intent-matcher#get-started),
+[how it works](https://github.com/Mikael-Gustavsson/ha-intent-matcher/blob/main/docs/architecture.md) and
 [measurements](https://github.com/Mikael-Gustavsson/ha-intent-matcher/blob/main/docs/evaluation.md).

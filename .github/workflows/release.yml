@@ -158,6 +158,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=${GITHUB_REF_NAME#v}
-          awk -v v="$v" '/^## /{p = index($0, "## [" v "]") == 1; next} p' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          awk -v v="$v" '/^## /{p = index($0, "## [" v "]") == 1; next} p' CHANGELOG.md > changes.md
+          [ -s changes.md ] || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          # Container images cannot be release assets: say where they are and how to install, then the changes.
+          repo=https://github.com/${{ github.repository }}
+          cat > notes.md <<EOF
+          ## Install
+
+          New here? Start with [Get started]($repo/blob/$GITHUB_REF_NAME/README.md#get-started).
+
+          * **Home Assistant OS**: Settings → Apps → App store → ⋮ → Repositories, add \`$repo\`, then install
+            **ha-intent-matcher** ($v). Setup: [the app's documentation]($repo/blob/$GITHUB_REF_NAME/ha-app/DOCS.md).
+          * **Docker or Podman** (Home Assistant Container or Core): \`$IMAGE:$v\`
+            (or \`:${v%.*}\` for its patch releases), or \`:$v-e5-small\` with the model in the image, for hosts
+            without internet access. [compose.yaml]($repo/blob/$GITHUB_REF_NAME/compose.yaml)
+
+          Images for amd64 and arm64: [ha-intent-matcher]($repo/pkgs/container/ha-intent-matcher),
+          [ha-intent-matcher-app]($repo/pkgs/container/ha-intent-matcher-app) (the app; Home Assistant pulls it).
+
+          EOF
+          cat changes.md >> notes.md
           gh release create "$GITHUB_REF_NAME" --title "$v" --notes-file notes.md --verify-tag

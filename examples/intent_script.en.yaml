@@ -1,4 +1,6 @@
-# Example: Home Assistant answers for two of the intents in examples/sentences/en/energy.yaml.
+# Example: Home Assistant answers for two of the eleven intents in examples/sentences/en/energy.yaml, as patterns:
+# the others need answers written for your own sensors. Copy only the intents you give an answer, or Home
+# Assistant fails on the rest. For a first test that works anywhere, start with examples/getting-started/.
 # Put under intent_script: in configuration.yaml or a package. The matcher never answers by itself; it only
 # finds which of these intents a free question means. Entity ids are examples.
 intent_script:

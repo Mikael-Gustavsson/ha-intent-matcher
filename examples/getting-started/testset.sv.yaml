@@ -1,0 +1,12 @@
+# Kontroll av kom igång-meningarna: felhörda och omformulerade frågor. intent: null = utanför katalogen.
+# Med bara två intentioner kan en orelaterad fråga bli en märkt gissning. I Home Assistant besvaras sådana frågor
+# (väder, lampor) av dess egna meningar och når aldrig matchern.
+# Kör: ha-intent-matcher --sentences custom_sentences/sv --eval testset.sv.yaml --details
+- {text: "när går solen ner", intent: SunSet}
+- {text: "när går sålen ner", intent: SunSet}
+- {text: "när går solen ned i kväll", intent: SunSet}
+- {text: "vilken tid är solnedgång", intent: SunSet}
+- {text: "när går solen upp i morron", intent: SunRise}
+- {text: "när är sol uppgången", intent: SunRise}
+- {text: "hur blir vädret", intent: null}
+- {text: "tänd lampan i köket", intent: null}

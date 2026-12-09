@@ -5,6 +5,13 @@ API. Each release's section becomes its GitHub Release notes.
 
 ## [Unreleased]
 
+### Added
+- A getting-started guide in the README, from nothing to a misheard question answered, for Home Assistant OS
+  (the app) and for a container, with troubleshooting and updating. The same in the app's documentation.
+- `examples/getting-started/`: two questions every Home Assistant can answer (when the sun sets and rises), in
+  English and Swedish, with their `intent_script` and a small test set.
+- Release notes start with how to install: the app repository, the image tags and links to the images.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

@@ -1,0 +1,14 @@
+# Getting started: two questions every Home Assistant can answer (the sun integration is part of the default
+# configuration). Copy to /config/custom_sentences/en/sun.yaml, and the answers in intent_script.en.yaml.
+language: en
+intents:
+  SunSet:
+    data:
+      - sentences:
+          - "when (does|will) the sun (set|go down) [today|tonight]"
+          - "(when is|what time is) [the] sunset [today|tonight]"
+  SunRise:
+    data:
+      - sentences:
+          - "when (does|will) the sun (rise|come up) [tomorrow]"
+          - "(when is|what time is) [the] sunrise [tomorrow]"

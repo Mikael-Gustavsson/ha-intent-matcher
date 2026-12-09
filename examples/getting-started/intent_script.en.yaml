@@ -1,0 +1,13 @@
+# Getting started: the answers to custom_sentences/en/sun.yaml. Add under intent_script: in configuration.yaml
+# (merge with an intent_script: you already have). sun.sun is there in every default configuration.
+intent_script:
+  SunSet:
+    speech:
+      text: "The sun sets at {{ as_timestamp(state_attr('sun.sun', 'next_setting')) | timestamp_custom('%H:%M') }}."
+  SunRise:
+    speech:
+      text: "The sun rises at {{ as_timestamp(state_attr('sun.sun', 'next_rising')) | timestamp_custom('%H:%M') }}."
+  # Spoken before an unsure answer when the matcher's guess intent option is IntentMatcherGuess.
+  IntentMatcherGuess:
+    speech:
+      text: "I understood that as: {{ sentence }}."

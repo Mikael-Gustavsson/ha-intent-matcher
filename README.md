@@ -39,16 +39,133 @@ calls no cloud service.
   or with a labelled guess if something in the catalog is close.
 * It is not meant for commands that change things unless the match is `sure`. Only questions have been tested.
 
-## What you need to do yourself
+## Get started
 
-1. **Write the questions** as [custom sentences](https://www.home-assistant.io/voice_control/custom_sentences_yaml/)
-   in `config/custom_sentences/<language>/`, one intent per question, with lists for names and rooms.
-2. **Write the answers** as [`intent_script`](https://www.home-assistant.io/integrations/intent_script/)
-   templates that read your entities. [`examples/`](examples/) has both parts for a few energy questions.
-3. **Run the container** on a machine that can read those sentence files (see below).
-4. **Connect it to Home Assistant**: add a Wyoming integration and an assistant (see below).
-5. Optionally, keep a small test set of real questions and run it with `--eval` when you add sentences
-   ([evaluation](docs/evaluation.md#reproduce) shows how, also inside the running container).
+From nothing to a misheard question answered, in five steps. Steps 1, 3, 4 and 5 are the same however you run
+it; step 2 depends on your Home Assistant:
+
+| Your Home Assistant | Run the matcher as | Step |
+|---|---|---|
+| **Home Assistant OS** (Green, Yellow, a Raspberry Pi or a VM image; Settings has an **Apps** menu, formerly Add-ons) | the app, installed from this repository | 2a |
+| **Container or Core** (you run Docker or Python yourself) | a container next to it | 2b |
+
+The matcher needs about 600 MiB of memory while running and about 1 GiB briefly at start, on top of Home
+Assistant ([where to run it](#where-to-run-it)).
+
+### 1. A question Home Assistant answers exactly
+
+[`examples/getting-started/`](examples/getting-started/) has two questions that every Home Assistant can answer:
+when the sun sets and rises (the `sun` integration is part of the default configuration).
+
+1. Copy `custom_sentences/en/sun.yaml` to `/config/custom_sentences/en/` in Home Assistant (Swedish:
+   `custom_sentences/sv/sol.yaml` to `/config/custom_sentences/sv/`). The folder name is the language and must be
+   your assistant's language.
+2. Add the contents of `intent_script.en.yaml` (or `.sv.yaml`) to `configuration.yaml`. If you already have an
+   `intent_script:`, add the intents under it.
+3. Restart Home Assistant. Later changes load without a restart: **Developer tools → Actions →
+   Conversation: Reload** for the sentences, **Developer tools → YAML**, reload **Intent Script**, for the answers.
+4. Open Assist (the speech bubble at the top of the dashboard) and type `when does the sun set`. Home Assistant
+   answers "The sun sets at 16:42." Then type `when is sun down`: "Sorry, I couldn't understand that". That
+   is the gap the matcher fills.
+
+### 2a. Home Assistant OS: install the app
+
+1. **Settings → Apps → App store → ⋮ (top right) → Repositories**, add
+   `https://github.com/Mikael-Gustavsson/ha-intent-matcher` and close. Reload the page; ha-intent-matcher is
+   listed under its own heading. Open it and **Install** (about 500 MB, the model is included).
+2. On the **Configuration** tab, set **Language** to the folder of your sentences (`en`, `sv`, …) and save.
+   Start the app.
+3. On the **Log** tab, wait for `Wyoming on tcp://0.0.0.0:10500` and `announced to Home Assistant`. The first
+   start embeds every sentence once: seconds for the example, a few minutes for thousands of sentences on a slow
+   CPU. Later starts take seconds.
+4. **Settings → Devices & services**: ha-intent-matcher is under **Discovered**. **Add** it.
+
+The app's own documentation (its **Documentation** tab, [`ha-app/DOCS.md`](ha-app/DOCS.md)) has the options.
+
+### 2b. Container or Core: run the container
+
+Run it on a machine that can read Home Assistant's `custom_sentences/<language>` folder: mount it if Home
+Assistant runs on the same host, or copy the files there when you change them. With Compose, download
+[`compose.yaml`](compose.yaml), set the path to your sentences, and run `docker compose up -d` (or
+`podman compose up -d`). Or directly:
+
+```bash
+docker run -d --name ha-intent-matcher --restart unless-stopped \
+    -v /path/to/config/custom_sentences/en:/sentences:ro -v hims-data:/data -p 10500:10500 \
+    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5 --sentences /sentences --wyoming tcp://0.0.0.0:10500
+```
+
+Wait for `Wyoming on tcp://0.0.0.0:10500` in `docker logs ha-intent-matcher`. The first start downloads the
+model (about 0.5 GB) and embeds the catalog; later starts use the cache in `/data` and take under a second.
+
+Then **Settings → Devices & services → Add integration → Wyoming Protocol**, with the matcher's host and port
+10500. Or let Home Assistant find it: with `--zeroconf ha-intent-matcher` (`HIM_ZEROCONF`) the matcher announces
+itself over mDNS and shows up under **Discovered**. That needs host networking (`network_mode: host` in
+`compose.yaml`), since multicast does not leave a container's own network.
+
+Without internet access, use the image with the model in it: the same tags with `-e5-small` appended (such as
+`:0.5-e5-small`, about 0.5 GB). Or fetch the model on a connected machine with `--download --cache-dir DIR` and
+copy `DIR` to the cache directory, or pass a directory with the model files (`config.json`, `tokenizer.json`,
+`model.safetensors` and `1_Pooling/config.json` from the Hugging Face repository) with `--model /path`.
+
+### 3. An assistant that uses it
+
+**Settings → Voice assistants → Add assistant**: the language of your sentences, **Conversation agent**
+ha-intent-matcher, and **Prefer handling commands locally** on, so that Home Assistant answers everything it
+understands by itself (timers, lights, your exact sentences) and passes only the rest on. Speech-to-text and
+text-to-speech can be anything, or none for typing.
+
+### 4. Check it
+
+Open Assist, choose the new assistant at the top and type `when is sun down` (Swedish: `när går sålen ner`).
+The answer is the time of sunset. The matcher's log shows one line per question it received, such as
+`wyoming sure SunSet 0.983` (never the question's text). A question Home Assistant understands by itself, such
+as `what time is it`, is answered without reaching the matcher.
+
+If it does not work, see [Troubleshooting](#troubleshooting).
+
+### 5. Your own questions
+
+Write each question as [custom sentences](https://www.home-assistant.io/voice_control/custom_sentences_yaml/)
+in `custom_sentences/<language>/`, one intent per question with lists for names and rooms, and its answer as an
+[`intent_script`](https://www.home-assistant.io/integrations/intent_script/) template that reads your entities.
+Reload them in Home Assistant as in step 1; the matcher picks up changed files within a few seconds by itself
+(its log says `sentences changed`), without a restart. A file with an error is reported in the log and the
+previous sentences stay in use.
+
+[`examples/sentences/`](examples/sentences/) has larger examples about energy, in English and Swedish, with
+answers for two of the intents as patterns (`examples/intent_script*.yaml`); the entity ids are examples.
+
+**The label for unsure answers.** A probable but not certain match can be answered with what was understood
+first ("I understood that as: …"). Add the `IntentMatcherGuess` intent from the getting-started
+`intent_script` to Home Assistant, then set the app's **Guess intent** option, or `--guess-intent
+IntentMatcherGuess` (`HIM_GUESS_INTENT` in `compose.yaml`) for the container, to the same name. Without it,
+unsure matches are answered without the label. Set it only after the intent exists in Home Assistant, or unsure
+answers fail.
+
+**A test set.** Keep a few real questions as they were heard, with the intent they meant, and run them with
+`--eval` when you add sentences: it shows how each one is answered and which thresholds fit
+([evaluation](docs/evaluation.md#reproduce), also inside the running container). The getting-started folder has
+a small one, `testset.en.yaml`.
+
+## Troubleshooting
+
+| What you see | Why, and what to do |
+|---|---|
+| The app does not show up under **Discovered** | Check its log for `announced to Home Assistant`. If it says `not announced`, add it by hand: **Add integration → Wyoming Protocol**, host = the app's hostname (on its **Info** tab), port 10500. |
+| The matcher stops at once with `Error: no sentence files in …` or an error naming the folder | It reads the wrong folder: **Language** (app) or the mounted folder (container) must be the folder that holds your `.yaml` files. |
+| Every answer is "Please ask another way" | The questions are far from every sentence: check the `catalog` line in the log (number of sentences and intents, and the language), and that the assistant's language is the sentences' language. |
+| Home Assistant says "Unknown intent" or "Unexpected error" | The matched intent has no `intent_script`, or **Guess intent** names an intent Home Assistant does not have. Every intent in your sentences needs an answer. |
+| The question never reaches the matcher (no `wyoming` line in its log) | Home Assistant understood it by itself, so it answers; or the assistant in Assist is not the one with ha-intent-matcher. A built-in sentence can take a question meant for yours when an exposed entity has the same name (for example a sensor named "battery"). |
+| `sorry, I couldn't understand that` in the new assistant | The assistant's language differs from the sentence folder, or the Wyoming entry is not loaded (**Settings → Devices & services → Wyoming Protocol**). |
+| The app stops or restarts during the first start | Too little memory: it needs about 1 GiB at start on top of Home Assistant. A machine with 2 GB in total is too small. |
+
+## Updating
+
+* **App**: Home Assistant shows the new version under **Settings → Updates** (or on the app's page); update there.
+  The cache is kept.
+* **Container**: the tag `0.5` follows the patch releases of 0.5: `docker compose pull && docker compose up -d`.
+  A new minor version (`0.6`) may change options; read the [changelog](CHANGELOG.md) and change the tag.
 
 ## Where to run it
 
@@ -65,59 +182,10 @@ The matcher is one statically linked Rust binary in an otherwise empty container
 Version 0.2 was written in Python with PyTorch (1.5 GB image). 0.3 gives the same answers; see
 [rust-port](docs/rust-port.md) for how that was checked.
 
-| Where | |
-|---|---|
-| **A Linux machine, VM or LXC with Docker or Podman** next to Home Assistant | Tested (Debian 13 LXC on Proxmox, Podman). The matcher needs the same sentence files as Home Assistant: mount them if Home Assistant runs on the same host, or copy them to the matcher's host when you change them (they are picked up without a restart). |
-| **Home Assistant OS app** | Experimental. Add this repository under **Settings → Apps → App store → ⋮ → Repositories** and install ha-intent-matcher. It reads the sentence files directly and appears under **Discovered**; setup is on the app's Documentation tab ([`ha-app/DOCS.md`](ha-app/DOCS.md)). Needs the memory above on top of Home Assistant. |
+Tested on a Debian 13 LXC on Proxmox with Podman, and as an app in Home Assistant OS (Supervisor 2026.12) on
+one vCPU with 4 GB. It fits well on the same machine as Wyoming Whisper and Piper, if you run those yourself.
 
-It fits well on the same machine as Wyoming Whisper and Piper, if you run those yourself.
-
-## Set it up
-
-**1. Start the container** with your sentence files mounted read-only. With Compose, download
-[`compose.yaml`](compose.yaml), set the path to your sentences, and run `docker compose up -d` (or
-`podman compose up -d`). Or directly:
-
-```bash
-docker run -d --name ha-intent-matcher --restart unless-stopped \
-    -v /path/to/config/custom_sentences/en:/sentences:ro -v hims-data:/data -p 10500:10500 \
-    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5 --sentences /sentences --wyoming tcp://0.0.0.0:10500
-```
-
-The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.
-Without internet access, use the image with the model in it: the same tags with `-e5-small` appended (such as
-`:0.5-e5-small`, about 0.5 GB). Or fetch the model on a connected machine with `--download --cache-dir DIR` and
-copy `DIR` to the cache directory, or pass a directory with the model files (`config.json`, `tokenizer.json`,
-`model.safetensors` and `1_Pooling/config.json` from the Hugging Face repository) with `--model /path`.
-Changes to the sentence files are picked up within a few seconds, without a restart (mount the directory, not
-single files). A file with an error is reported in the log and the previous sentences stay in use.
-
-**2. Add the label intent** to `intent_script` in Home Assistant, in your language. It is spoken before an unsure
-answer and gets the matched sentence as `sentence`:
-
-```yaml
-intent_script:
-  IntentMatcherGuess:
-    speech:
-      text: "I understood that as: {{ sentence }}."
-```
-
-Then add `--guess-intent IntentMatcherGuess` to the container's options (in `compose.yaml`: uncomment
-`HIM_GUESS_INTENT`) and restart it. Without the option, unsure matches are answered without the label. Do not
-set it before the intent exists in Home Assistant, or unsure answers fail.
-
-**3. Connect Home Assistant:**
-
-1. **Settings → Devices & services → Add integration → Wyoming Protocol**, with the matcher's host and port 10500.
-   It appears as the conversation agent "ha-intent-matcher". Or let Home Assistant find it: with
-   `--zeroconf ha-intent-matcher` the matcher announces itself on the network (mDNS) and shows up under
-   **Discovered**. That needs host networking (`network_mode: host` in `compose.yaml`), since multicast does not
-   leave a container's own network.
-2. **Settings → Voice assistants**: add an assistant, choose ha-intent-matcher as the conversation agent and turn
-   on **Prefer handling commands locally**. Choose any speech-to-text and text-to-speech.
-3. Try it in the Assist dialog in the app (choose the assistant at the top), or connect a voice satellite.
-
-What Home Assistant receives:
+## What Home Assistant receives
 
 | Match | Wyoming reply | Heard |
 |---|---|---|
@@ -183,7 +251,8 @@ src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, enc
                     matcher.rs, http.rs, wyoming.rs, eval.rs
 openapi.json        the HTTP contract
 ha-app/             the Home Assistant OS app (config.yaml, DOCS.md); repository.yaml makes this repo its store
-examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic, Swedish);
+examples/           getting-started/: two sun questions that work in any Home Assistant (en, sv);
+                    sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic, Swedish);
                     sentences/en/energy.yaml, intent_script.en.yaml, testset.en.yaml (English)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
 tools/parity/       compare the catalog and fuzzy scores with hassil and rapidfuzz (Python)

@@ -1,0 +1,16 @@
+# Kom igång: två frågor som alla Home Assistant kan svara på (sun-integrationen ingår i standardkonfigurationen).
+# Kopiera till /config/custom_sentences/sv/sol.yaml, och svaren i intent_script.sv.yaml.
+language: sv
+intents:
+  SunSet:
+    data:
+      - sentences:
+          - "när går solen ner [idag|ikväll]"
+          - "(när|vilken tid) är solnedgången [idag|ikväll]"
+          - "när blir det solnedgång [idag|ikväll]"
+  SunRise:
+    data:
+      - sentences:
+          - "när går solen upp [imorgon|i morgon]"
+          - "(när|vilken tid) är soluppgången [imorgon|i morgon]"
+          - "när blir det soluppgång [imorgon|i morgon]"
