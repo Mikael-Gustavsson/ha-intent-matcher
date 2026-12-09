@@ -68,7 +68,7 @@ Version 0.2 was written in Python with PyTorch (1.5 GB image). 0.3 gives the sam
 | Where | |
 |---|---|
 | **A Linux machine, VM or LXC with Docker or Podman** next to Home Assistant | Tested (Debian 13 LXC on Proxmox, Podman). The matcher needs the same sentence files as Home Assistant: mount them if Home Assistant runs on the same host, or copy them to the matcher's host when you change them (they are picked up without a restart). |
-| **Home Assistant OS add-on** | Not available yet. With HA OS on its own device, run the matcher on another machine and copy the sentence files to it. |
+| **Home Assistant OS app** | Experimental. Add this repository under **Settings → Apps → App store → ⋮ → Repositories** and install ha-intent-matcher. It reads the sentence files directly and appears under **Discovered**; setup is on the app's Documentation tab ([`ha-app/DOCS.md`](ha-app/DOCS.md)). Needs the memory above on top of Home Assistant. |
 
 It fits well on the same machine as Wyoming Whisper and Piper, if you run those yourself.
 
@@ -182,17 +182,18 @@ image sets `HIM_HOST=0.0.0.0` and `HIM_CACHE_DIR=/data/cache`, and runs as the u
 src/                main.rs, catalog.rs, template.rs (hassil port), fuzz.rs, encoder.rs, bert.rs,
                     matcher.rs, http.rs, wyoming.rs, eval.rs
 openapi.json        the HTTP contract
+ha-app/             the Home Assistant OS app (config.yaml, DOCS.md); repository.yaml makes this repo its store
 examples/           sentences/sv/energi.yaml, intent_script.yaml, testset.yaml (synthetic, Swedish);
                     sentences/en/energy.yaml, intent_script.en.yaml, testset.en.yaml (English)
 tests/fixtures/     template stress test and rapidfuzz scores for the parity checks
 tools/parity/       compare the catalog and fuzzy scores with hassil and rapidfuzz (Python)
-docs/               architecture.md and .svg, evaluation.md, model-size.md, rust-port.md, signal-flow.svg
+docs/               architecture.md and .svg, evaluation.md, ha-app.md, model-size.md, rust-port.md, signal-flow.svg
 compose.yaml        the container with Docker Compose or Podman Compose
 ```
 
-Releases: set the version in `Cargo.toml`, `Cargo.lock` and `openapi.json`, rename `[Unreleased]` in
+Releases: set the version in `Cargo.toml`, `Cargo.lock`, `openapi.json` and `ha-app/config.yaml`, rename `[Unreleased]` in
 `CHANGELOG.md` to the version and date, update the image tag in this README and `compose.yaml`, and push a
-`v<version>` tag. The release workflow builds and publishes both images (with and without the model) and creates
+`v<version>` tag. The release workflow builds and publishes the images (without the model, with it, and the app) and creates
 the GitHub Release.
 
 ## License

@@ -1,0 +1,11 @@
+configuration:
+  language:
+    name: Language
+    description: >-
+      The folder under custom_sentences to read, such as en or sv. The same files Home Assistant reads; changes are
+      picked up within a few seconds.
+  guess_intent:
+    name: Guess intent
+    description: >-
+      An intent_script intent that speaks "I understood that as: {{ sentence }}" before an unsure answer, for
+      example IntentMatcherGuess. Add it to Home Assistant first; leave empty to answer unsure matches without it.

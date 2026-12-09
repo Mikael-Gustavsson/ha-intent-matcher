@@ -25,7 +25,12 @@ Supervisor over a Unix socket). No shell, no bashio, no base image.
 | Stopping | Supervisor stops the container with SIGTERM. The binary already handles it. `init: false` is fine (with the default `true`, Docker's own init is mounted in, which also works in an empty image). | `apps/validate.py` (`init` default true), `src/main.rs` |
 | Slug length | The full slug (repo hash + `_` + slug) must be at most 60 characters, or the app gets no socket. `ha_intent_matcher` is far below. | `apps/const.py` `SLUG_MAX_LENGTH` |
 
-## What to build
+## What was built
+
+On branch `ha-app`, as planned below. Tested with the image locally: options from `/data/options.json`
+(`sv` and `en`, identical `--eval` results to the container), and the discovery request against a fake Supervisor
+socket with the app's host name. Not yet tested under a real Supervisor.
+
 
 1. **Image**: a Containerfile target `app` = `with-model` with `USER 0:0`, published as its own image name with
    the plain version as its tag (for example `ghcr.io/mikael-gustavsson/ha-intent-matcher-app:0.5.0`), because the

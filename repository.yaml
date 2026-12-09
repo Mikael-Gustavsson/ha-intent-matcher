@@ -1,0 +1,5 @@
+# Home Assistant app repository: add https://github.com/Mikael-Gustavsson/ha-intent-matcher under
+# Settings -> Apps -> App store -> Repositories. The app itself is in ha-app/.
+name: ha-intent-matcher
+url: https://github.com/Mikael-Gustavsson/ha-intent-matcher
+maintainer: Mikael Gustavsson

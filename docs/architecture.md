@@ -142,3 +142,6 @@ which is fine for a household with one or a few satellites.
   `--download`, or give a local directory with `--model /path`.
 * `--zeroconf` announces the Wyoming host and port to the local network. It is off by default.
 * The image holds one statically linked binary and nothing else: no shell, no package manager, no interpreter.
+  It runs as an unprivileged user, except as a Home Assistant OS app, where Supervisor's files require root
+  ([ha-app](ha-app.md)); there it reads Home Assistant's configuration read-only and talks only to Supervisor's
+  discovery API.

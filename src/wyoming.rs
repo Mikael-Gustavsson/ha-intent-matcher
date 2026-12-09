@@ -248,11 +248,7 @@ pub fn announce(name: &str, address: &str) -> Result<mdns_sd::ServiceDaemon> {
     let addr: std::net::SocketAddr = address
         .parse()
         .map_err(|_| anyhow!("--zeroconf needs an IP address in --wyoming, not {address}"))?;
-    let host = std::fs::read_to_string("/proc/sys/kernel/hostname")
-        .ok()
-        .map(|h| h.trim().to_string())
-        .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| "ha-intent-matcher".into());
+    let host = host_name();
     let ips: Vec<std::net::IpAddr> = if addr.ip().is_unspecified() {
         vec![]
     } else {
@@ -273,6 +269,15 @@ pub fn announce(name: &str, address: &str) -> Result<mdns_sd::ServiceDaemon> {
     let daemon = mdns_sd::ServiceDaemon::new()?;
     daemon.register(info)?;
     Ok(daemon)
+}
+
+/// This machine's or container's host name.
+pub fn host_name() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "ha-intent-matcher".into())
 }
 
 /// `tcp://host:port` -> `host:port`.

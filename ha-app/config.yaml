@@ -1,0 +1,26 @@
+# The Home Assistant OS app: the same binary as the container image, with multilingual-e5-small in the image and
+# run as root (docs/ha-app.md). version must match a published tag of the image; the release steps bump it.
+name: ha-intent-matcher
+version: "0.5.0"
+slug: ha_intent_matcher
+description: Understands misheard and rephrased questions within your own custom sentences (Wyoming conversation agent)
+url: https://github.com/Mikael-Gustavsson/ha-intent-matcher
+arch:
+  - amd64
+  - aarch64
+image: ghcr.io/mikael-gustavsson/ha-intent-matcher-app
+stage: experimental
+init: false
+map:
+  - type: homeassistant_config
+    read_only: true
+discovery:
+  - wyoming
+watchdog: tcp://[HOST]:10500
+backup_exclude:
+  - cache
+options:
+  language: en
+schema:
+  language: match(^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$)
+  guess_intent: str?

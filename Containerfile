@@ -35,5 +35,12 @@ FROM slim AS with-model
 COPY --from=model /out/model/models /models
 HEALTHCHECK --interval=30s --timeout=10s --start-period=2m CMD ["/ha-intent-matcher", "--healthcheck"]
 
+# The Home Assistant OS app (ha-app/, docs/ha-app.md): the image with the model, run by Supervisor. It runs as root
+# because Supervisor writes /data and its options.json (mode 0600) as root. Wyoming on all interfaces of
+# Supervisor's internal network; the HTTP API stays on loopback, where the health check reaches it.
+FROM with-model AS app
+USER 0:0
+ENV HIM_HOST=127.0.0.1 HIM_WYOMING=tcp://0.0.0.0:10500
+
 # The default target is the image without the model.
 FROM slim

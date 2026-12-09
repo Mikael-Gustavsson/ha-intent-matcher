@@ -6,6 +6,7 @@ mod eval;
 mod fuzz;
 mod http;
 mod matcher;
+mod supervisor;
 mod template;
 mod wyoming;
 
@@ -49,7 +50,8 @@ ha-intent-matcher: local, tolerant intent matching for Home Assistant custom sen
 
 Every option with a value except --eval can also be set in the environment: HIM_ and the option's name in capitals,
 with _ for -, e.g. HIM_GUESS_INTENT=IntentMatcherGuess. HIM_SENTENCES takes several paths separated by ':'.
-Options on the command line win over the environment.
+Options on the command line win over the environment. As a Home Assistant OS app, the options from Supervisor
+(/data/options.json) come last.
 ";
 
 /// Options that take a value and can also come from the environment (HIM_<NAME>).
@@ -212,7 +214,15 @@ fn healthcheck(a: &Args) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let a = parse_args(std::env::args().skip(1), |k| std::env::var(k).ok())?;
+    let options = match std::fs::read_to_string(supervisor::OPTIONS) {
+        Ok(json) => supervisor::options_env(&json)?,
+        Err(_) => vec![],
+    };
+    let a = parse_args(std::env::args().skip(1), |k| {
+        std::env::var(k)
+            .ok()
+            .or_else(|| options.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()))
+    })?;
     if a.healthcheck {
         if let Err(e) = healthcheck(&a) {
             eprintln!("unhealthy: {e}");
@@ -357,6 +367,17 @@ async fn serve(current: Arc<Current>, a: Args) -> Result<()> {
             if let Some(name) = &a.zeroconf {
                 zeroconf = Some(wyoming::announce(name, &addr)?);
                 println!("announced as {name} (zeroconf _wyoming._tcp)");
+            }
+            #[cfg(unix)]
+            if let Ok(socket) = std::env::var("SUPERVISOR_SOCKET") {
+                let port = listener.local_addr()?.port();
+                tokio::spawn(async move {
+                    let host = wyoming::host_name();
+                    match supervisor::announce(&socket, &host, port).await {
+                        Ok(()) => println!("announced to Home Assistant as tcp://{host}:{port} (Supervisor)"),
+                        Err(e) => eprintln!("not announced to Home Assistant: {e:#}"),
+                    }
+                });
             }
             Some(
                 wyoming::Service {
