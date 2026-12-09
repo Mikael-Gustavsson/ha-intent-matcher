@@ -13,6 +13,8 @@ API. Each release's section becomes its GitHub Release notes.
   appended (such as `0.5-e5-small`, about 0.5 GB). It starts without downloading anything. The binary looks for a
   model in `/models` before the cache; build it yourself with `--target with-model`.
 - `--download` fetches the model into the cache directory and exits, to prepare an offline host.
+- `--zeroconf NAME` announces the Wyoming service over mDNS (`_wyoming._tcp`), so Home Assistant finds it under
+  Discovered instead of you entering host and port. Off by default; in a container it needs host networking.
 
 ## [0.4.0] - 2026-12-09
 

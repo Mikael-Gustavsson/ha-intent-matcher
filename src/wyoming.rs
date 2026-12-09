@@ -239,6 +239,42 @@ impl Service {
     }
 }
 
+const ZEROCONF_TYPE: &str = "_wyoming._tcp.local.";
+
+/// Announce the Wyoming service over mDNS as `_wyoming._tcp`, which Home Assistant's Wyoming integration discovers
+/// and offers to add. With a wildcard address each interface announces its own addresses. Keep the daemon while
+/// serving; shutting it down tells the network that the service is gone.
+pub fn announce(name: &str, address: &str) -> Result<mdns_sd::ServiceDaemon> {
+    let addr: std::net::SocketAddr = address
+        .parse()
+        .map_err(|_| anyhow!("--zeroconf needs an IP address in --wyoming, not {address}"))?;
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "ha-intent-matcher".into());
+    let ips: Vec<std::net::IpAddr> = if addr.ip().is_unspecified() {
+        vec![]
+    } else {
+        vec![addr.ip()]
+    };
+    let no_txt: &[(&str, &str)] = &[];
+    let mut info = mdns_sd::ServiceInfo::new(
+        ZEROCONF_TYPE,
+        name,
+        &format!("{host}.local."),
+        &ips[..],
+        addr.port(),
+        no_txt,
+    )?;
+    if ips.is_empty() {
+        info = info.enable_addr_auto();
+    }
+    let daemon = mdns_sd::ServiceDaemon::new()?;
+    daemon.register(info)?;
+    Ok(daemon)
+}
+
 /// `tcp://host:port` -> `host:port`.
 pub fn tcp_address(uri: &str) -> Result<String> {
     uri.strip_prefix("tcp://")
@@ -324,6 +360,34 @@ mod tests {
             .unwrap()
             .unwrap()
             .unwrap()
+    }
+
+    #[test]
+    fn announce_needs_an_ip_address() {
+        let Err(e) = announce("x", "localhost:10500") else {
+            panic!("accepted a host name")
+        };
+        assert!(e.to_string().contains("IP address"), "{e}");
+    }
+
+    /// Needs multicast on the host's interfaces (not in a container without host networking), hence ignored.
+    #[test]
+    #[ignore]
+    fn announce_is_discovered() {
+        let daemon = announce("him-test", "0.0.0.0:10599").unwrap();
+        let browser = mdns_sd::ServiceDaemon::new().unwrap();
+        let events = browser.browse(ZEROCONF_TYPE).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let found = loop {
+            match events.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+                Ok(mdns_sd::ServiceEvent::ServiceResolved(s)) if s.get_fullname().starts_with("him-test.") => break s,
+                Ok(_) => continue,
+                Err(e) => panic!("not discovered: {e}"),
+            }
+        };
+        assert_eq!(found.get_port(), 10599);
+        assert!(!found.get_addresses().is_empty());
+        let _ = (browser.shutdown(), daemon.shutdown());
     }
 
     #[tokio::test]

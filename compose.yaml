@@ -10,6 +10,7 @@ services:
     image: ghcr.io/mikael-gustavsson/ha-intent-matcher:0.4   # patch releases within 0.4; pin 0.4.x to hold still
     container_name: ha-intent-matcher
     restart: unless-stopped
+    # network_mode: host   # for HIM_ZEROCONF below
     volumes:
       - /path/to/homeassistant/config/custom_sentences/en:/sentences:ro
       - data:/data
@@ -20,6 +21,9 @@ services:
       # Every option can be set here as HIM_<NAME> (see README, Options).
       HIM_SENTENCES: /sentences
       HIM_WYOMING: tcp://0.0.0.0:10500
+      # Let Home Assistant discover the matcher (mDNS): uncomment this and network_mode: host above (ports then
+      # do not apply; set HIM_HOST=127.0.0.1 to keep the HTTP API on this host).
+      # HIM_ZEROCONF: ha-intent-matcher
       # Speaks "I understood that as: ..." before an unsure answer. Add the intent to intent_script first
       # (see README), then uncomment:
       # HIM_GUESS_INTENT: IntentMatcherGuess
