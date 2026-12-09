@@ -3,7 +3,7 @@
 [![tests](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Mikael-Gustavsson/ha-intent-matcher/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: beta (0.4).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
+> **Status: beta (0.5).** Used daily in one Swedish household, with local speech-to-text on an Intel N305
 > mini PC (no GPU). Options and the API may change before 1.0; see the [changelog](CHANGELOG.md).
 
 Home Assistant's local voice assistant only understands a question if every word matches a sentence template. A
@@ -81,7 +81,7 @@ It fits well on the same machine as Wyoming Whisper and Piper, if you run those 
 ```bash
 docker run -d --name ha-intent-matcher --restart unless-stopped \
     -v /path/to/config/custom_sentences/en:/sentences:ro -v hims-data:/data -p 10500:10500 \
-    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.4 --sentences /sentences --wyoming tcp://0.0.0.0:10500
+    ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5 --sentences /sentences --wyoming tcp://0.0.0.0:10500
 ```
 
 The first start downloads the model and embeds the catalog (seconds); later starts use the cache in `/data`.

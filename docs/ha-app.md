@@ -27,9 +27,10 @@ Supervisor over a Unix socket). No shell, no bashio, no base image.
 
 ## What was built
 
-On branch `ha-app`, as planned below. Tested with the image locally: options from `/data/options.json`
+As planned below, released in 0.5.0. Tested with the image locally: options from `/data/options.json`
 (`sv` and `en`, identical `--eval` results to the container), and the discovery request against a fake Supervisor
-socket with the app's host name. 
+socket with the app's host name.
+
 ### Under a real Supervisor (2026-12-09)
 
 Home Assistant OS with Supervisor 2026.12.0 and Core 2026.11.3, one vCPU and 4 GB, a household catalog of 2 245

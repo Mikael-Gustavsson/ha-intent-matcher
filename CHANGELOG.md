@@ -5,6 +5,8 @@ API. Each release's section becomes its GitHub Release notes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
 ### Added
 - Changed sentence files are picked up without a restart: the files are read every 5 seconds, and a changed
   catalog is embedded in the background and swapped in. A file with an error is logged and the previous sentences
@@ -96,6 +98,7 @@ weights). The answers are the same as 0.2: see [docs/rust-port.md](docs/rust-por
 First version (Python): catalog expansion with hassil, multilingual-e5-small embeddings, fuzzy slot check,
 `sure`/`unsure`/`none` decision, HTTP API, evaluation tool and the voice-bench test page.
 
+[0.5.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Mikael-Gustavsson/ha-intent-matcher/compare/v0.2.0...v0.3.0

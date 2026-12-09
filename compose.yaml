@@ -7,7 +7,7 @@
 # Changes to the sentence files are picked up within a few seconds, without a restart.
 services:
   ha-intent-matcher:
-    image: ghcr.io/mikael-gustavsson/ha-intent-matcher:0.4   # patch releases within 0.4; pin 0.4.x to hold still
+    image: ghcr.io/mikael-gustavsson/ha-intent-matcher:0.5   # patch releases within 0.5; pin 0.5.x to hold still
     container_name: ha-intent-matcher
     restart: unless-stopped
     # network_mode: host   # for HIM_ZEROCONF below

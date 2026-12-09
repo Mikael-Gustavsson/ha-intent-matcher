@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ha-intent-matcher",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Matches a free, possibly misheard, question against Home Assistant custom sentences and returns a canonical sentence that Home Assistant's own templates recognise exactly."
   },
   "paths": {

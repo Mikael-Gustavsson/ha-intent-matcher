@@ -1,6 +1,6 @@
 [package]
 name = "ha-intent-matcher"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "Local, tolerant intent matching for Home Assistant custom sentences"
 license = "MIT"
