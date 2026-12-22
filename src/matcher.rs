@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{Catalog, norm};
 use crate::encoder::Encoder;
-use crate::fuzz::partial_ratio;
+use crate::fuzz::{partial_ratio, ratio};
 
 /// Presets: name -> (Hugging Face id, prefix, thresholds). Thresholds are calibrated with --eval; see
 /// docs/evaluation.md. Any other BERT sentence-transformers model can be given with --model and --prefix.
@@ -88,6 +88,9 @@ fn embeddings(catalog: &Catalog, encoder: &dyn Encoder, cache_dir: Option<&Path>
     let cache: Option<PathBuf> =
         cache_dir.map(|d| d.join(format!("{}-{}.f32", encoder.name().replace('/', "--"), catalog.sha)));
     let n = catalog.rows.len();
+    if n == 0 {
+        return Ok(vec![]);
+    }
     if let Some(path) = &cache
         && let Ok(bytes) = std::fs::read(path)
         && n > 0
@@ -177,7 +180,16 @@ impl Matcher {
 
     pub fn match_text(&self, text: &str) -> Result<Value> {
         let t0 = Instant::now();
+        let free = self.match_wildcard(text);
         let rows = &self.catalog.rows;
+        if rows.is_empty() {
+            return Ok(free.unwrap_or_else(|| {
+                json!({
+                    "intent": "", "slots": {}, "canonical": "", "score": 0.0, "margin": 0.0,
+                    "decision": "none", "slot_unsure": false, "alternatives": [], "ms": 0.0,
+                })
+            }));
+        }
         let q = self.encoder.encode(&[norm(text)])?.remove(0);
         let sims: Vec<f32> = self.emb.iter().map(|e| dot(e, &q)).collect();
         // Best sentence per intent, then intents by that score (stable).
@@ -221,12 +233,62 @@ impl Matcher {
             .iter()
             .map(|&(it, s, i)| json!({"intent": it, "score": round(s, 3), "text": rows[i].text}))
             .collect();
-        Ok(json!({
+        let fixed = json!({
             "intent": intent, "slots": slots, "canonical": rows[canonical].text,
             "score": round(score, 3), "margin": round(margin, 3),
             "decision": decision, "slot_unsure": slot_unsure,
             "alternatives": alternatives,
             "ms": round(t0.elapsed().as_secs_f64() * 1000.0, 1),
+        });
+        // An exact fixed sentence wins. Otherwise a bounded free-text reading may be more precise than
+        // an embedding match, which cannot extract an unseen slot value.
+        if norm(&rows[canonical].text) == norm(text) && fixed["decision"] == "sure" {
+            return Ok(fixed);
+        }
+        if let Some(free) = free
+            && (free["decision"] == "sure" || fixed["decision"] == "none")
+        {
+            return Ok(free);
+        }
+        Ok(fixed)
+    }
+
+    /// Find a single free-text slot between two fixed parts of a template. The product is copied from the
+    /// transcription, never invented by the embedding model. This deliberately does not support a slot at an
+    /// unbounded edge or multiple free slots, where the boundaries cannot be determined safely.
+    fn match_wildcard(&self, text: &str) -> Option<Value> {
+        let normalized = norm(text);
+        let words: Vec<&str> = normalized.split_whitespace().collect();
+        if words.len() < 3 {
+            return None;
+        }
+        let mut best: Option<(f64, &crate::catalog::WildcardRow, String)> = None;
+        for row in &self.catalog.wildcard_rows {
+            for start in 1..words.len() - 1 {
+                for end in start + 1..words.len() {
+                    if end - start > 8 {
+                        break;
+                    }
+                    let before = words[..start].join(" ");
+                    let after = words[end..].join(" ");
+                    let score = ratio(&row.before, &before).min(ratio(&row.after, &after));
+                    if score < 70.0 || best.as_ref().is_some_and(|(current, _, _)| score <= *current) {
+                        continue;
+                    }
+                    best = Some((score, row, words[start..end].join(" ")));
+                }
+            }
+        }
+        let (score, row, product) = best?;
+        let mut slots = row.slots.clone();
+        slots.insert(row.slot.clone(), Value::String(product));
+        let sure = score >= 80.0;
+        Some(json!({
+            "intent": row.intent, "slots": slots,
+            "canonical": format!("{} {{{}}} {}", row.before, row.slot, row.after),
+            "score": round(score / 100.0, 3), "margin": 0.0,
+            "decision": if sure { "sure" } else { "unsure" },
+            "slot_unsure": !sure, "alternatives": [], "ms": 0.0,
         }))
     }
 }
@@ -306,6 +368,40 @@ pub mod tests {
 
     pub fn matcher() -> Matcher {
         matcher_with(0.95, 0.5)
+    }
+
+    fn shopping_matcher() -> Matcher {
+        let doc = json!({
+            "language": "es",
+            "lists": {"producto": {"wildcard": true}},
+            "intents": {"CompraPrueba": {"data": [{
+                "sentences": ["(añade|añadir) {producto} a (la compra|la lista de la compra)"]
+            }]}}
+        });
+        Matcher::new(
+            Catalog::from_doc(&doc).unwrap(),
+            Arc::new(TrigramEncoder),
+            Thresholds {
+                sure: 0.95,
+                margin: 0.05,
+                unsure: 0.5,
+            },
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn wildcard_copies_free_product() {
+        let matcher = shopping_matcher();
+        let exact = matcher.match_text("añadir leche a la compra").unwrap();
+        assert_eq!(exact["intent"], "CompraPrueba");
+        assert_eq!(exact["slots"]["producto"], "leche");
+        assert_eq!(exact["decision"], "sure");
+        let fuzzy = matcher.match_text("a añadir papaderas a compra").unwrap();
+        assert_eq!(fuzzy["slots"]["producto"], "papaderas");
+        assert_eq!(fuzzy["decision"], "sure");
+        assert_eq!(matcher.match_text("enciende la luz").unwrap()["decision"], "none");
     }
 
     #[test]

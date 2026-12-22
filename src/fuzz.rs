@@ -101,6 +101,27 @@ pub fn partial_ratio(a: &str, b: &str) -> f64 {
     score
 }
 
+/// Full-string Indel similarity. Unlike `partial_ratio`, extra words at a boundary are penalized.
+pub fn ratio(a: &str, b: &str) -> f64 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.is_empty() && b.is_empty() {
+        return 100.0;
+    }
+    let mut previous = vec![0usize; b.len() + 1];
+    for &left in &a {
+        let mut current = vec![0usize; b.len() + 1];
+        for (j, &right) in b.iter().enumerate() {
+            current[j + 1] = if left == right {
+                previous[j] + 1
+            } else {
+                previous[j + 1].max(current[j])
+            };
+        }
+        previous = current;
+    }
+    200.0 * previous[b.len()] as f64 / (a.len() + b.len()) as f64
+}
+
 #[cfg(test)]
 mod tests {
     use super::partial_ratio;

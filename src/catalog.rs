@@ -105,11 +105,22 @@ pub struct Row {
     pub slots: Map<String, Value>,
 }
 
+/// A template with one free-text slot. The fixed text on each side anchors extraction of the slot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WildcardRow {
+    pub before: String,
+    pub after: String,
+    pub slot: String,
+    pub intent: String,
+    pub slots: Map<String, Value>,
+}
+
 pub struct Catalog {
     pub sha: String,
     pub files: Vec<String>,
     pub language: Option<String>,
     pub rows: Vec<Row>,
+    pub wildcard_rows: Vec<WildcardRow>,
     /// slot -> (surface form, value), in first-seen order.
     pub surface: HashMap<String, Vec<(String, Value)>>,
     /// Slots an intent can have, and the slots every one of its sentences has (required).
@@ -262,6 +273,7 @@ impl Catalog {
     }
 
     pub fn from_doc(doc: &Value) -> Result<Self> {
+        const FREE_SENTINEL: &str = "haintentfreevalue";
         let language = doc.get("language").and_then(Value::as_str).map(str::to_string);
         let mut lists = HashMap::new();
         let mut wildcards = BTreeSet::new();
@@ -277,6 +289,7 @@ impl Catalog {
         let rules = parse_rules(doc.get("expansion_rules"))?;
 
         let mut sampled: Vec<Sampled> = vec![];
+        let mut wildcard_rows = Vec::new();
         let mut template_no = 0usize;
         if let Some(Value::Object(intents)) = doc.get("intents") {
             for (intent, def) in intents {
@@ -307,10 +320,12 @@ impl Catalog {
                             .collect(),
                         _ => vec![],
                     };
-                    let expander = Expander {
-                        lists: &lists,
-                        rules: &local_rules,
-                    };
+                    let mut block_lists = lists.clone();
+                    if let Some(Value::Object(m)) = data.get("lists") {
+                        for (name, def) in m {
+                            block_lists.insert(name.clone(), parse_list(name, def)?);
+                        }
+                    }
                     for sentence in data.get("sentences").and_then(Value::as_array).into_iter().flatten() {
                         template_no += 1;
                         let sentence = sentence
@@ -319,9 +334,59 @@ impl Catalog {
                         let expr = parse_sentence(sentence)?;
                         let mut names = vec![];
                         expr.list_names(&local_rules, 0, &mut names);
-                        if names.iter().any(|n| local_wildcards.contains(n)) {
-                            continue; // wildcards cannot be expanded into sentences
+                        let free: Vec<&String> = names.iter().filter(|n| local_wildcards.contains(*n)).collect();
+                        if !free.is_empty() {
+                            if !eligible {
+                                continue;
+                            }
+                            // Only one free slot, bounded by fixed words on both sides, is unambiguous enough to
+                            // extract. Expand the rest of the template normally with a temporary marker.
+                            if free.len() != 1 {
+                                continue;
+                            }
+                            let mut sentinel_lists = block_lists.clone();
+                            sentinel_lists.insert(
+                                free[0].to_string(),
+                                SlotList::Text(vec![TextValue {
+                                    text_in: Expr::Text(FREE_SENTINEL.into()),
+                                    value_out: Some(Value::String(FREE_SENTINEL.into())),
+                                }]),
+                            );
+                            let expander = Expander {
+                                lists: &sentinel_lists,
+                                rules: &local_rules,
+                            };
+                            for s in expander.sample(&expr, 0).with_context(|| format!("intent {intent}"))? {
+                                let Some((before, after)) = s.text.split_once(FREE_SENTINEL) else {
+                                    continue;
+                                };
+                                let (before, after) = (norm(before), norm(after));
+                                if before.is_empty() || after.is_empty() || after.contains(FREE_SENTINEL) {
+                                    continue;
+                                }
+                                let Some(slot) = s.entities.iter().find(|e| e.text == FREE_SENTINEL) else {
+                                    continue;
+                                };
+                                let mut slots = Map::new();
+                                for e in s.entities.iter().chain(&fixed) {
+                                    if e.text != FREE_SENTINEL {
+                                        slots.insert(e.name.clone(), e.value.clone());
+                                    }
+                                }
+                                wildcard_rows.push(WildcardRow {
+                                    before,
+                                    after,
+                                    slot: slot.name.clone(),
+                                    intent: intent.clone(),
+                                    slots,
+                                });
+                            }
+                            continue;
                         }
+                        let expander = Expander {
+                            lists: &block_lists,
+                            rules: &local_rules,
+                        };
                         for s in expander.sample(&expr, 0).with_context(|| format!("intent {intent}"))? {
                             let mut entities = s.entities;
                             for f in &fixed {
@@ -390,6 +455,7 @@ impl Catalog {
             files: vec![],
             language,
             rows,
+            wildcard_rows,
             surface,
             intent_slots,
             required,
@@ -466,5 +532,21 @@ pub mod tests {
     #[test]
     fn norm_text() {
         assert_eq!(norm("  Laddar bilen, just NU? "), "laddar bilen just nu");
+    }
+
+    #[test]
+    fn wildcard_requires_two_anchors_and_no_context() {
+        let doc = serde_json::json!({
+            "lists": {"thing": {"wildcard": true}},
+            "intents": {"Test": {"data": [
+                {"sentences": ["add {thing} to test"]},
+                {"sentences": ["add {thing}"]},
+                {"sentences": ["put {thing} in test"], "requires_context": {"area": "kitchen"}}
+            ]}}
+        });
+        let catalog = Catalog::from_doc(&doc).unwrap();
+        assert_eq!(catalog.wildcard_rows.len(), 1);
+        assert_eq!(catalog.wildcard_rows[0].before, "add");
+        assert_eq!(catalog.wildcard_rows[0].after, "to test");
     }
 }
