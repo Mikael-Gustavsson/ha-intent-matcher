@@ -152,6 +152,28 @@ optional configuration options**), or `--guess-intent IntentMatcherGuess` (`HIM_
 unsure matches are answered without the label. Set it only after the intent exists in Home Assistant, or unsure
 answers fail.
 
+**Experimental free-text slots (fork branch).** A sentence can contain one wildcard list bounded by fixed
+words on both sides. For example:
+
+```yaml
+language: es
+intents:
+  CompraPrueba:
+    data:
+      - sentences:
+          - "(añade|añadir) {producto} a (la compra|la lista de la compra)"
+        lists:
+          producto:
+            wildcard: true
+```
+
+The matcher compares the fixed words on each side and copies the intervening words from the *transcript* into
+`producto`. It does not correct a misheard product: `papaderas` remains `papaderas`. Templates with an unbounded
+edge, more than one wildcard, or `requires_context` are not used by this feature. Test with an `intent_script`
+that only speaks back the captured product; **do not connect it directly to a list-writing action**. An existing
+local Assist shopping intent can intercept the request before this matcher sees it, so use a separate test phrase
+that cannot trigger that automation.
+
 **A test set.** Keep a few real questions as they were heard, with the intent they meant, and run them with
 `--eval` when you add sentences: it shows how each one is answered and which thresholds fit
 ([evaluation](docs/evaluation.md#reproduce), also inside the running container). The getting-started folder has
